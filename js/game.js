@@ -16,11 +16,45 @@
   const state = {
     currentScreen: "menu",
     currentLevel: 1,
+    unlockedLevel: 1,
+    bestResults: {},
     soundEnabled: true,
     paused: false,
     restartConfirmPending: false,
     restartConfirmTimer: null,
   };
+
+  function loadSaveData() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) {
+        return;
+      }
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.unlockedLevel === "number") {
+        state.unlockedLevel = Math.max(1, Math.min(TOTAL_LEVELS, parsed.unlockedLevel));
+      }
+      if (parsed && parsed.bestResults && typeof parsed.bestResults === "object") {
+        state.bestResults = parsed.bestResults;
+      }
+    } catch (_err) {
+      // Ignore storage errors
+    }
+  }
+
+  function saveProgress() {
+    try {
+      localStorage.setItem(
+        SAVE_KEY,
+        JSON.stringify({
+          unlockedLevel: state.unlockedLevel,
+          bestResults: state.bestResults,
+        })
+      );
+    } catch (_err) {
+      // Ignore storage errors
+    }
+  }
 
   const keys = {
     left: false,
@@ -512,6 +546,7 @@
     }
 
     fullscreenBtn = document.getElementById("fullscreenBtn");
+    loadSaveData();
     setupFullscreen();
     setupScreenManager();
     setupInput();
@@ -638,8 +673,15 @@
         }
 
         clearTimeout(state.restartConfirmTimer);
-        localStorage.removeItem(SAVE_KEY);
+        try {
+          localStorage.removeItem(SAVE_KEY);
+        } catch (_err) {
+          // Ignore storage errors
+        }
         state.currentLevel = 1;
+        state.unlockedLevel = 1;
+        state.bestResults = {};
+        renderLevelGrid();
         resetRestartButton(btnRestart, restartStatus);
         if (restartStatus) {
           restartStatus.textContent = "Save progress erased.";
@@ -659,19 +701,29 @@
       btnBackToMenu.addEventListener("click", () => showScreen("menu"));
     }
 
-    if (levelGrid) {
-      for (let i = 1; i <= TOTAL_LEVELS; i += 1) {
-        const levelBtn = document.createElement("button");
-        levelBtn.type = "button";
-        levelBtn.className = "level-btn";
-        levelBtn.textContent = `${i}`;
-        levelBtn.setAttribute("aria-label", `Level ${i}`);
-        levelBtn.addEventListener("click", () => startLevel(i));
-        levelGrid.appendChild(levelBtn);
-      }
-    }
-
+    renderLevelGrid();
     showScreen("menu");
+  }
+
+  function renderLevelGrid() {
+    const levelGrid = document.getElementById("levelGrid");
+    if (!levelGrid) {
+      return;
+    }
+    levelGrid.innerHTML = "";
+    for (let i = 1; i <= TOTAL_LEVELS; i += 1) {
+      const isLocked = i > state.unlockedLevel;
+      const levelBtn = document.createElement("button");
+      levelBtn.type = "button";
+      levelBtn.className = "level-btn";
+      levelBtn.disabled = isLocked;
+      levelBtn.textContent = isLocked ? `🔒 ${i}` : `${i}`;
+      levelBtn.setAttribute("aria-label", isLocked ? `Level ${i} (Locked)` : `Level ${i}`);
+      if (!isLocked) {
+        levelBtn.addEventListener("click", () => startLevel(i));
+      }
+      levelGrid.appendChild(levelBtn);
+    }
   }
 
   function resetRestartButton(btnRestart, restartStatus) {
@@ -692,6 +744,10 @@
         screens[key].classList.toggle("active", key === name);
       }
     });
+
+    if (name === "levels") {
+      renderLevelGrid();
+    }
 
     if (name !== "menu") {
       const btnRestart = document.getElementById("btnRestart");
@@ -1040,6 +1096,20 @@
     const livesBonus = player.lives * 100;
     const totalScore = player.score + timeBonus + livesBonus;
     const timeTaken = Math.max(0, Math.round(levelTimer));
+
+    // Unlock next level and save best result
+    if (state.currentLevel >= state.unlockedLevel && state.currentLevel < TOTAL_LEVELS) {
+      state.unlockedLevel = state.currentLevel + 1;
+    }
+    const prevBest = state.bestResults[state.currentLevel];
+    if (!prevBest || totalScore > prevBest.score) {
+      state.bestResults[state.currentLevel] = {
+        score: totalScore,
+        coins: player.coins,
+        bestTime: timeTaken,
+      };
+    }
+    saveProgress();
 
     const titleEl = document.getElementById("completeLevelTitle");
     if (titleEl) {
