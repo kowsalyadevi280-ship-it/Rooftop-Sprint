@@ -57,15 +57,71 @@
     onGround: true,
   };
 
-  // Solid platforms: rooftops, thin bridges, walls, and overhangs
-  const platforms = [
-    { x: 0, y: 780, w: 680, h: 300, color: "#1e293b" },
-    { x: 680, y: 680, w: 220, h: 20, color: "#475569" }, // thin bridge
-    { x: 960, y: 740, w: 480, h: 340, color: "#1e293b" },
-    { x: 1120, y: 540, w: 260, h: 28, color: "#334155" }, // overhead platform (head bump)
-    { x: 1380, y: 610, w: 60, h: 130, color: "#334155" }, // wall
-    { x: 1520, y: 780, w: 400, h: 300, color: "#1e293b" },
-  ];
+  const STREET_Y = 1140;
+
+  const camera = {
+    x: 0,
+    y: 0,
+    smoothX: 8,
+    smoothY: 6,
+  };
+
+  let levelWidth = 6000;
+  let platforms = [];
+
+  function createSeededRng(seed) {
+    let s = seed >>> 0;
+    return () => {
+      s += 0x6d2b79f5;
+      let t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function generateLevel(levelNumber) {
+    const rng = createSeededRng(levelNumber * 9973 + 1337);
+    const generated = [];
+    const buildingPalette = ["#1e293b", "#172554", "#1e1b4b", "#27272a", "#0f172a"];
+
+    // Safe starting rooftop
+    let cursorX = 0;
+    let currentY = 780;
+    const startW = 560;
+    generated.push({
+      x: cursorX,
+      y: currentY,
+      w: startW,
+      h: STREET_Y - currentY,
+      color: buildingPalette[0],
+      capColor: "#64748b",
+      seed: Math.floor(rng() * 10000),
+    });
+    cursorX += startW;
+
+    const buildingCount = 14 + levelNumber * 2;
+    for (let i = 0; i < buildingCount; i += 1) {
+      const gap = 110 + Math.floor(rng() * (120 + levelNumber * 12));
+      const width = 260 + Math.floor(rng() * 340);
+      const heightDelta = Math.floor((rng() - 0.5) * 220);
+      currentY = Math.max(460, Math.min(860, currentY + heightDelta));
+
+      cursorX += gap;
+      generated.push({
+        x: cursorX,
+        y: currentY,
+        w: width,
+        h: STREET_Y - currentY,
+        color: buildingPalette[Math.floor(rng() * buildingPalette.length)],
+        capColor: "#64748b",
+        seed: Math.floor(rng() * 10000),
+      });
+      cursorX += width;
+    }
+
+    platforms = generated;
+    levelWidth = cursorX + 320;
+  }
 
   const screens = {};
 
@@ -214,7 +270,10 @@
     if (hudLevelLabel) {
       hudLevelLabel.textContent = `Level ${levelNumber}`;
     }
+    generateLevel(levelNumber);
     respawnPlayer();
+    camera.x = 0;
+    camera.y = Math.min(STREET_Y - CANVAS_HEIGHT, Math.max(0, player.y - CANVAS_HEIGHT * 0.65));
     showScreen("playing");
   }
 
@@ -421,6 +480,24 @@
     }
 
     updatePlayer(dt);
+    updateCamera(dt);
+  }
+
+  function updateCamera(dt) {
+    const targetX = player.x - CANVAS_WIDTH * 0.35;
+    const targetY = player.y - CANVAS_HEIGHT * 0.65;
+
+    const maxCamX = Math.max(0, levelWidth - CANVAS_WIDTH);
+    const maxCamY = Math.max(0, STREET_Y - CANVAS_HEIGHT);
+
+    const clampedTargetX = Math.max(0, Math.min(maxCamX, targetX));
+    const clampedTargetY = Math.max(-200, Math.min(maxCamY, targetY));
+
+    const alphaX = 1 - Math.exp(-camera.smoothX * dt);
+    const alphaY = 1 - Math.exp(-camera.smoothY * dt);
+
+    camera.x += (clampedTargetX - camera.x) * alphaX;
+    camera.y += (clampedTargetY - camera.y) * alphaY;
   }
 
   function updatePlayer(dt) {
@@ -491,8 +568,8 @@
       if (player.x - player.width / 2 < 0) {
         player.x = player.width / 2;
         player.vx = 0;
-      } else if (player.x + player.width / 2 > CANVAS_WIDTH) {
-        player.x = CANVAS_WIDTH - player.width / 2;
+      } else if (player.x + player.width / 2 > levelWidth) {
+        player.x = levelWidth - player.width / 2;
         player.vx = 0;
       }
 
@@ -525,8 +602,8 @@
       }
     }
 
-    // Respawn if fallen below the stage
-    if (player.y - player.height > CANVAS_HEIGHT + 120) {
+    // Respawn if fallen below the street
+    if (player.y - player.height > STREET_Y + 80) {
       respawnPlayer();
       return;
     }
@@ -567,8 +644,17 @@
     context.fillRect(0, 780, CANVAS_WIDTH, 300);
 
     if (state.currentScreen === "playing") {
+      context.save();
+      context.translate(-Math.round(camera.x), -Math.round(camera.y));
+
       drawPlatforms(context);
       drawPlayer(context, player);
+
+      // Street line
+      context.fillStyle = "#020617";
+      context.fillRect(0, STREET_Y, levelWidth, 240);
+
+      context.restore();
 
       context.fillStyle = "#94a3b8";
       context.font = "24px system-ui, -apple-system, sans-serif";
@@ -583,14 +669,42 @@
   }
 
   function drawPlatforms(context) {
+    const viewLeft = camera.x - 100;
+    const viewRight = camera.x + CANVAS_WIDTH + 100;
+
     for (let i = 0; i < platforms.length; i += 1) {
       const plat = platforms[i];
+      if (plat.x + plat.w < viewLeft || plat.x > viewRight) {
+        continue;
+      }
+
+      // Building body
       context.fillStyle = plat.color;
       context.fillRect(plat.x, plat.y, plat.w, plat.h);
 
-      // Rooftop rim highlight
-      context.fillStyle = "#64748b";
-      context.fillRect(plat.x, plat.y, plat.w, 6);
+      // Windows grid
+      const winW = 22;
+      const winH = 30;
+      const padX = 22;
+      const padY = 24;
+      const cols = Math.floor((plat.w - padX * 2) / (winW + 16));
+      const rows = Math.floor((plat.h - 40) / (winH + 20));
+
+      for (let r = 0; r < rows; r += 1) {
+        for (let c = 0; c < cols; c += 1) {
+          const isLit = ((plat.seed + r * 31 + c * 17) % 5) !== 0;
+          context.fillStyle = isLit ? "rgba(250, 204, 21, 0.72)" : "rgba(15, 23, 42, 0.75)";
+          const wx = plat.x + padX + c * (winW + 16);
+          const wy = plat.y + padY + r * (winH + 20);
+          context.fillRect(wx, wy, winW, winH);
+        }
+      }
+
+      // Roof cap
+      context.fillStyle = plat.capColor || "#64748b";
+      context.fillRect(plat.x - 6, plat.y, plat.w + 12, 14);
+      context.fillStyle = "#94a3b8";
+      context.fillRect(plat.x - 6, plat.y, plat.w + 12, 4);
     }
   }
 
