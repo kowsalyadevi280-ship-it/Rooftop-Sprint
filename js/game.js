@@ -58,6 +58,9 @@
     isClimbing: false,
     activeLadder: null,
     lives: 3,
+    score: 0,
+    coins: 0,
+    timeRemaining: 60,
     safeX: 240,
     safeY: 780,
   };
@@ -81,6 +84,7 @@
   let spikes = [];
   let crates = [];
   let windZones = [];
+  let collectibles = [];
   let audioCtx = null;
 
   function playSpringSound() {
@@ -136,6 +140,7 @@
     const generatedSpikes = [];
     const generatedCrates = [];
     const generatedWind = [];
+    const generatedCollectibles = [];
     const buildingPalette = ["#1e293b", "#172554", "#1e1b4b", "#27272a", "#0f172a"];
 
     // Safe starting rooftop
@@ -221,6 +226,46 @@
           w: gap + 40,
           h: 240,
           forceX: i % 2 === 0 ? 480 : -420,
+        });
+      }
+
+      // Coins in an arc over the gap
+      const arcSteps = 4;
+      for (let a = 1; a <= arcSteps; a += 1) {
+        const t = a / (arcSteps + 1);
+        const arcX = cursorX - gap + gap * t;
+        const arcY = Math.min(prevY, currentY) - 70 - Math.sin(t * Math.PI) * 90;
+        generatedCollectibles.push({
+          type: "coin",
+          x: arcX,
+          y: arcY,
+          r: 14,
+          collected: false,
+        });
+      }
+
+      // Coins in a row over rooftops, plus occasional large gold coins and star bonuses
+      if (i % 2 === 0) {
+        const rowCount = Math.min(5, Math.floor((width - 80) / 48));
+        for (let c = 0; c < rowCount; c += 1) {
+          const isBig = c === Math.floor(rowCount / 2) && i % 4 === 0;
+          generatedCollectibles.push({
+            type: isBig ? "bigCoin" : "coin",
+            x: cursorX + 50 + c * 48,
+            y: currentY - (isBig ? 54 : 42),
+            r: isBig ? 22 : 14,
+            collected: false,
+          });
+        }
+      }
+
+      if (i % 5 === 3) {
+        generatedCollectibles.push({
+          type: "star",
+          x: cursorX + Math.floor(width * 0.5),
+          y: currentY - 110,
+          r: 20,
+          collected: false,
         });
       }
 
@@ -312,6 +357,7 @@
     spikes = generatedSpikes;
     crates = generatedCrates;
     windZones = generatedWind;
+    collectibles = generatedCollectibles;
     levelWidth = cursorX + 320;
   }
 
@@ -463,7 +509,12 @@
       hudLevelLabel.textContent = `Level ${levelNumber}`;
     }
     player.lives = 3;
+    player.score = 0;
+    player.coins = 0;
+    player.timeRemaining = 60 + levelNumber * 5;
     updateLivesHud();
+    updateScoreHud();
+    updateTimeHud();
     levelTimer = 0;
     generateLevel(levelNumber);
     respawnPlayer(true);
@@ -476,6 +527,24 @@
     const hudLivesLabel = document.getElementById("hudLivesLabel");
     if (hudLivesLabel) {
       hudLivesLabel.textContent = `Lives: ${player.lives}`;
+    }
+  }
+
+  function updateScoreHud() {
+    const hudScoreLabel = document.getElementById("hudScoreLabel");
+    const hudCoinsLabel = document.getElementById("hudCoinsLabel");
+    if (hudScoreLabel) {
+      hudScoreLabel.textContent = `Score: ${player.score}`;
+    }
+    if (hudCoinsLabel) {
+      hudCoinsLabel.textContent = `Coins: ${player.coins}`;
+    }
+  }
+
+  function updateTimeHud() {
+    const hudTimeLabel = document.getElementById("hudTimeLabel");
+    if (hudTimeLabel) {
+      hudTimeLabel.textContent = `Time: ${Math.max(0, Math.ceil(player.timeRemaining))}s`;
     }
   }
 
@@ -709,11 +778,45 @@
     }
 
     levelTimer += dt;
+    player.timeRemaining = Math.max(0, player.timeRemaining - dt);
+    updateTimeHud();
     updateElevators(dt);
     updateMovingBridges();
     updateSpringboards(dt);
     updatePlayer(dt);
+    checkCollectibles();
     updateCamera(dt);
+  }
+
+  function checkCollectibles() {
+    const px = player.x;
+    const py = player.y - player.height / 2;
+
+    for (let i = 0; i < collectibles.length; i += 1) {
+      const item = collectibles[i];
+      if (item.collected) {
+        continue;
+      }
+
+      const dx = px - item.x;
+      const dy = py - item.y;
+      const hitDist = item.r + 28;
+      if (dx * dx + dy * dy <= hitDist * hitDist) {
+        item.collected = true;
+        if (item.type === "coin") {
+          player.coins += 1;
+          player.score += 10;
+        } else if (item.type === "bigCoin") {
+          player.coins += 1;
+          player.score += 50;
+        } else if (item.type === "star") {
+          player.timeRemaining += 5;
+          player.score += 25;
+          updateTimeHud();
+        }
+        updateScoreHud();
+      }
+    }
   }
 
   function updateMovingBridges() {
@@ -1095,6 +1198,7 @@
       drawElevators(context);
       drawCrates(context);
       drawSpikes(context);
+      drawCollectibles(context);
       drawWindZones(context);
       drawPlayer(context, player);
 
@@ -1312,6 +1416,50 @@
         context.closePath();
         context.fill();
       }
+    }
+  }
+
+  function drawCollectibles(context) {
+    const viewLeft = camera.x - 60;
+    const viewRight = camera.x + CANVAS_WIDTH + 60;
+
+    for (let i = 0; i < collectibles.length; i += 1) {
+      const item = collectibles[i];
+      if (item.collected || item.x + item.r < viewLeft || item.x - item.r > viewRight) {
+        continue;
+      }
+
+      const bob = Math.sin(levelTimer * 4 + item.x * 0.02) * 5;
+      const spinScale = 0.45 + 0.55 * Math.abs(Math.cos(levelTimer * 4.5 + item.x * 0.01));
+
+      context.save();
+      context.translate(item.x, item.y + bob);
+
+      if (item.type === "star") {
+        context.rotate(levelTimer * 2);
+        context.fillStyle = "#38bdf8";
+        context.beginPath();
+        for (let p = 0; p < 5; p += 1) {
+          const outerAngle = (p * 2 * Math.PI) / 5 - Math.PI / 2;
+          const innerAngle = outerAngle + Math.PI / 5;
+          context.lineTo(Math.cos(outerAngle) * item.r, Math.sin(outerAngle) * item.r);
+          context.lineTo(Math.cos(innerAngle) * (item.r * 0.45), Math.sin(innerAngle) * (item.r * 0.45));
+        }
+        context.closePath();
+        context.fill();
+      } else {
+        context.scale(spinScale, 1);
+        context.fillStyle = item.type === "bigCoin" ? "#f59e0b" : "#facc15";
+        context.beginPath();
+        context.arc(0, 0, item.r, 0, Math.PI * 2);
+        context.fill();
+
+        context.strokeStyle = "#fef08a";
+        context.lineWidth = 3;
+        context.stroke();
+      }
+
+      context.restore();
     }
   }
 
