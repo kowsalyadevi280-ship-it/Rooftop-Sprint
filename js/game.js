@@ -36,16 +36,18 @@
   const JUMP_CUT_MULTIPLIER = 0.45;
 
   const player = {
-    x: 420,
+    x: 240,
     y: 780,
-    width: 64,
-    height: 96,
+    width: 44,
+    height: 92,
     vx: 0,
     vy: 0,
-    speed: 420,
-    jumpForce: -860,
+    maxSpeed: 460,
+    accel: 2600,
+    friction: 2200,
+    jumpForce: -880,
     gravity: 2100,
-    groundY: 780,
+    maxFallSpeed: 1200,
     facing: 1,
     pose: "run",
     animTimer: 0,
@@ -54,6 +56,16 @@
     jumpBufferTimer: 0,
     onGround: true,
   };
+
+  // Solid platforms: rooftops, thin bridges, walls, and overhangs
+  const platforms = [
+    { x: 0, y: 780, w: 680, h: 300, color: "#1e293b" },
+    { x: 680, y: 680, w: 220, h: 20, color: "#475569" }, // thin bridge
+    { x: 960, y: 740, w: 480, h: 340, color: "#1e293b" },
+    { x: 1120, y: 540, w: 260, h: 28, color: "#334155" }, // overhead platform (head bump)
+    { x: 1380, y: 610, w: 60, h: 130, color: "#334155" }, // wall
+    { x: 1520, y: 780, w: 400, h: 300, color: "#1e293b" },
+  ];
 
   const screens = {};
 
@@ -207,8 +219,8 @@
   }
 
   function respawnPlayer() {
-    player.x = 420;
-    player.y = player.groundY;
+    player.x = 240;
+    player.y = 780;
     player.vx = 0;
     player.vy = 0;
     player.facing = 1;
@@ -432,15 +444,17 @@
       player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
     }
 
-    // Horizontal movement
+    // Horizontal acceleration & friction
     if (keys.left && !keys.right) {
-      player.vx = -player.speed;
+      player.vx = Math.max(-player.maxSpeed, player.vx - player.accel * dt);
       player.facing = -1;
     } else if (keys.right && !keys.left) {
-      player.vx = player.speed;
+      player.vx = Math.min(player.maxSpeed, player.vx + player.accel * dt);
       player.facing = 1;
-    } else {
-      player.vx = 0;
+    } else if (player.vx > 0) {
+      player.vx = Math.max(0, player.vx - player.friction * dt);
+    } else if (player.vx < 0) {
+      player.vx = Math.min(0, player.vx + player.friction * dt);
     }
 
     // Execute buffered jump if within coyote time
@@ -459,20 +473,62 @@
       keys.jumpReleased = false;
     }
 
-    player.vy += player.gravity * dt;
-    player.x += player.vx * dt;
-    player.y += player.vy * dt;
+    player.vy = Math.min(player.maxFallSpeed, player.vy + player.gravity * dt);
 
-    if (player.x < 60) {
-      player.x = 60;
-    } else if (player.x > CANVAS_WIDTH - 60) {
-      player.x = CANVAS_WIDTH - 60;
+    // Sub-stepped separate X and Y AABB resolution to prevent tunnelling through thin bridges
+    const totalDx = player.vx * dt;
+    const totalDy = player.vy * dt;
+    const maxStep = 12;
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(totalDx), Math.abs(totalDy)) / maxStep));
+    const stepDx = totalDx / steps;
+    const stepDy = totalDy / steps;
+
+    player.onGround = false;
+
+    for (let s = 0; s < steps; s += 1) {
+      // 1. Move & resolve X
+      player.x += stepDx;
+      if (player.x - player.width / 2 < 0) {
+        player.x = player.width / 2;
+        player.vx = 0;
+      } else if (player.x + player.width / 2 > CANVAS_WIDTH) {
+        player.x = CANVAS_WIDTH - player.width / 2;
+        player.vx = 0;
+      }
+
+      for (let i = 0; i < platforms.length; i += 1) {
+        const plat = platforms[i];
+        if (aabbOverlap(player, plat)) {
+          if (stepDx > 0) {
+            player.x = plat.x - player.width / 2;
+          } else if (stepDx < 0) {
+            player.x = plat.x + plat.w + player.width / 2;
+          }
+          player.vx = 0;
+        }
+      }
+
+      // 2. Move & resolve Y
+      player.y += stepDy;
+      for (let i = 0; i < platforms.length; i += 1) {
+        const plat = platforms[i];
+        if (aabbOverlap(player, plat)) {
+          if (stepDy > 0) {
+            player.y = plat.y;
+            player.vy = 0;
+            player.onGround = true;
+          } else if (stepDy < 0) {
+            player.y = plat.y + plat.h + player.height;
+            player.vy = 0;
+          }
+        }
+      }
     }
 
-    if (player.y >= player.groundY) {
-      player.y = player.groundY;
-      player.vy = 0;
-      player.onGround = true;
+    // Respawn if fallen below the stage
+    if (player.y - player.height > CANVAS_HEIGHT + 120) {
+      respawnPlayer();
+      return;
     }
 
     if (!player.onGround) {
@@ -482,6 +538,20 @@
     } else {
       player.pose = "run";
     }
+  }
+
+  function aabbOverlap(p, rect) {
+    const left = p.x - p.width / 2;
+    const right = p.x + p.width / 2;
+    const top = p.y - p.height;
+    const bottom = p.y;
+
+    return (
+      left < rect.x + rect.w &&
+      right > rect.x &&
+      top < rect.y + rect.h &&
+      bottom > rect.y
+    );
   }
 
   function render(context) {
@@ -497,6 +567,7 @@
     context.fillRect(0, 780, CANVAS_WIDTH, 300);
 
     if (state.currentScreen === "playing") {
+      drawPlatforms(context);
       drawPlayer(context, player);
 
       context.fillStyle = "#94a3b8";
@@ -504,10 +575,22 @@
       context.textAlign = "left";
       context.textBaseline = "top";
       context.fillText(
-        `Pose: ${player.pose.toUpperCase()}  |  Move: A/D or Arrows  |  Jump: Space/W  |  Climb: C  |  Respawn Flicker: R`,
+        `Pose: ${player.pose.toUpperCase()}  |  Move: A/D or Arrows  |  Jump: Space/W  |  Respawn: R`,
         32,
         1020
       );
+    }
+  }
+
+  function drawPlatforms(context) {
+    for (let i = 0; i < platforms.length; i += 1) {
+      const plat = platforms[i];
+      context.fillStyle = plat.color;
+      context.fillRect(plat.x, plat.y, plat.w, plat.h);
+
+      // Rooftop rim highlight
+      context.fillStyle = "#64748b";
+      context.fillRect(plat.x, plat.y, plat.w, 6);
     }
   }
 
@@ -542,11 +625,13 @@
     context.translate(p.x, p.y - bodyBob);
     context.scale(p.facing, 1);
 
-    // Shadow on ground
-    context.fillStyle = "rgba(0, 0, 0, 0.35)";
-    context.beginPath();
-    context.ellipse(0, p.groundY - p.y + bodyBob, 26, 7, 0, 0, Math.PI * 2);
-    context.fill();
+    // Shadow on ground (only when grounded)
+    if (p.onGround) {
+      context.fillStyle = "rgba(0, 0, 0, 0.35)";
+      context.beginPath();
+      context.ellipse(0, bodyBob, 24, 6, 0, 0, Math.PI * 2);
+      context.fill();
+    }
 
     // Back arm
     drawLimb(context, -2, -56, armSwing * -1, 26, 9, "#f59e0b");
