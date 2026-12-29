@@ -13,6 +13,54 @@
     <button id="fullscreenBtn" class="fullscreen-btn" type="button" aria-label="Toggle Fullscreen">
       Fullscreen
     </button>
+
+    <!-- Start / Main Menu Screen -->
+    <section id="screen-menu" class="screen active" aria-label="Main Menu">
+      <div class="menu-panel">
+        <p class="game-tagline">2D URBAN PARKOUR RACER</p>
+        <h1 class="game-title">ROOFTOP SPRINT</h1>
+        <div class="menu-buttons">
+          <button id="btnPlay" class="btn btn-primary" type="button">Play</button>
+          <button id="btnLevels" class="btn" type="button">Level Selection</button>
+          <button id="btnInstructions" class="btn" type="button">Instructions</button>
+          <button id="btnSound" class="btn" type="button">Sound: ON</button>
+          <button id="btnRestart" class="btn btn-danger" type="button">Restart</button>
+        </div>
+        <p id="restartStatus" class="status-msg" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <!-- Instructions Screen -->
+    <section id="screen-instructions" class="screen" aria-label="Instructions">
+      <div class="menu-panel panel-wide">
+        <h2 class="screen-title">Instructions</h2>
+        <ul class="instructions-list">
+          <li><strong>Jump:</strong> Press <code>Space</code>, <code>W</code>, or <code>Up Arrow</code> to leap across rooftop gaps.</li>
+          <li><strong>Double Jump / Vault:</strong> Press jump again mid-air or near obstacles to clear tall vents.</li>
+          <li><strong>Slide:</strong> Press <code>S</code> or <code>Down Arrow</code> to duck under billboards and pipes.</li>
+          <li><strong>Fullscreen:</strong> Press <code>F</code> or click the top-right button anytime.</li>
+        </ul>
+        <button id="btnBackFromInstructions" class="btn btn-primary" type="button">Back to Menu</button>
+      </div>
+    </section>
+
+    <!-- Level Selection Screen -->
+    <section id="screen-levels" class="screen" aria-label="Level Selection">
+      <div class="menu-panel panel-wide">
+        <h2 class="screen-title">Level Selection</h2>
+        <div id="levelGrid" class="level-grid" role="grid" aria-label="Levels 1 to 10"></div>
+        <button id="btnBackFromLevels" class="btn" type="button">Back to Menu</button>
+      </div>
+    </section>
+
+    <!-- Playing Screen (HUD Placeholder) -->
+    <section id="screen-playing" class="screen screen-hud" aria-label="Game Screen">
+      <div class="hud-bar">
+        <span id="hudLevelLabel" class="hud-pill">Level 1</span>
+        <button id="btnBackToMenu" class="btn btn-small" type="button">Menu</button>
+      </div>
+    </section>
+
     <div id="rotateOverlay" class="rotate-overlay" role="status" aria-live="polite">
       <div class="rotate-card">
         <div class="rotate-icon" aria-hidden="true">&#x21BB;</div>
