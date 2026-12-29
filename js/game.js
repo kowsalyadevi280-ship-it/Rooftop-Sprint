@@ -209,6 +209,7 @@
   let crates = [];
   let windZones = [];
   let collectibles = [];
+  let finishGate = null;
   let audioCtx = null;
 
   function playSpringSound() {
@@ -486,6 +487,14 @@
     crates = generatedCrates;
     windZones = generatedWind;
     collectibles = generatedCollectibles;
+    const lastPlat = generated[generated.length - 1];
+    finishGate = {
+      x: lastPlat.x + lastPlat.w - 90,
+      y: lastPlat.y - 120,
+      w: 24,
+      h: 120,
+      isTrophy: levelNumber === 10,
+    };
     levelWidth = cursorX + 320;
   }
 
@@ -519,6 +528,7 @@
     screens.levels = document.getElementById("screen-levels");
     screens.playing = document.getElementById("screen-playing");
     screens.gameover = document.getElementById("screen-gameover");
+    screens.levelcomplete = document.getElementById("screen-levelcomplete");
 
     const btnPlay = document.getElementById("btnPlay");
     const btnLevels = document.getElementById("btnLevels");
@@ -534,6 +544,9 @@
     const btnHudSound = document.getElementById("btnHudSound");
     const btnRetry = document.getElementById("btnRetry");
     const btnGameOverMenu = document.getElementById("btnGameOverMenu");
+    const btnNextLevel = document.getElementById("btnNextLevel");
+    const btnCompleteRetry = document.getElementById("btnCompleteRetry");
+    const btnCompleteMenu = document.getElementById("btnCompleteMenu");
     const levelGrid = document.getElementById("levelGrid");
 
     if (btnPlay) {
@@ -581,6 +594,28 @@
 
     if (btnGameOverMenu) {
       btnGameOverMenu.addEventListener("click", () => {
+        showScreen("menu");
+      });
+    }
+
+    if (btnNextLevel) {
+      btnNextLevel.addEventListener("click", () => {
+        if (state.currentLevel < TOTAL_LEVELS) {
+          startLevel(state.currentLevel + 1);
+        } else {
+          showScreen("menu");
+        }
+      });
+    }
+
+    if (btnCompleteRetry) {
+      btnCompleteRetry.addEventListener("click", () => {
+        startLevel(state.currentLevel);
+      });
+    }
+
+    if (btnCompleteMenu) {
+      btnCompleteMenu.addEventListener("click", () => {
         showScreen("menu");
       });
     }
@@ -992,7 +1027,41 @@
     updatePlayer(dt);
     checkCollectibles();
     updateDistanceHud();
+    if (finishGate && player.x >= finishGate.x) {
+      triggerLevelComplete();
+      return;
+    }
     updateCamera(dt);
+  }
+
+  function triggerLevelComplete() {
+    const cfg = LEVEL_DATA[Math.max(0, Math.min(LEVEL_DATA.length - 1, state.currentLevel - 1))];
+    const timeBonus = Math.ceil(player.timeRemaining) * 10;
+    const livesBonus = player.lives * 100;
+    const totalScore = player.score + timeBonus + livesBonus;
+    const timeTaken = Math.max(0, Math.round(levelTimer));
+
+    const titleEl = document.getElementById("completeLevelTitle");
+    if (titleEl) {
+      titleEl.textContent = `Level ${state.currentLevel}: ${cfg.name}`;
+    }
+
+    const statsEl = document.getElementById("completeStats");
+    if (statsEl) {
+      statsEl.innerHTML = `
+        <div><strong>Score:</strong> ${totalScore} (Base ${player.score} + Time Bonus ${timeBonus} + Lives Bonus ${livesBonus})</div>
+        <div><strong>Coins:</strong> ${player.coins}</div>
+        <div><strong>Time Taken:</strong> ${timeTaken}s</div>
+        <div><strong>Lives Remaining:</strong> ${player.lives}</div>
+      `;
+    }
+
+    const btnNext = document.getElementById("btnNextLevel");
+    if (btnNext) {
+      btnNext.style.display = state.currentLevel < TOTAL_LEVELS ? "block" : "none";
+    }
+
+    showScreen("levelcomplete");
   }
 
   function checkCollectibles() {
@@ -1411,6 +1480,7 @@
       drawCrates(context);
       drawSpikes(context);
       drawCollectibles(context);
+      drawFinishGate(context);
       drawWindZones(context);
       drawPlayer(context, player);
 
@@ -1750,6 +1820,40 @@
       }
 
       context.restore();
+    }
+  }
+
+  function drawFinishGate(context) {
+    if (!finishGate) {
+      return;
+    }
+    const g = finishGate;
+
+    // Pole
+    context.fillStyle = "#e2e8f0";
+    context.fillRect(g.x, g.y, 10, g.h);
+
+    // Checkered banner
+    const bannerW = 64;
+    const bannerH = 40;
+    const cell = 8;
+    for (let r = 0; r < bannerH / cell; r += 1) {
+      for (let c = 0; c < bannerW / cell; c += 1) {
+        context.fillStyle = (r + c) % 2 === 0 ? "#f8fafc" : "#0f172a";
+        context.fillRect(g.x + 10 + c * cell, g.y + r * cell, cell, cell);
+      }
+    }
+
+    // Golden trophy on Level 10
+    if (g.isTrophy) {
+      const tx = g.x + 42;
+      const ty = g.y + g.h - 24;
+      context.fillStyle = "#facc15";
+      context.beginPath();
+      context.arc(tx, ty - 16, 14, 0, Math.PI, false);
+      context.fill();
+      context.fillRect(tx - 4, ty - 4, 8, 12);
+      context.fillRect(tx - 12, ty + 8, 24, 6);
     }
   }
 
