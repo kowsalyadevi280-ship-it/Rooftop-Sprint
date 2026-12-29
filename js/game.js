@@ -21,6 +21,31 @@
     restartConfirmTimer: null,
   };
 
+  const keys = {
+    left: false,
+    right: false,
+    jump: false,
+    climb: false,
+  };
+
+  const player = {
+    x: 420,
+    y: 780,
+    width: 64,
+    height: 96,
+    vx: 0,
+    vy: 0,
+    speed: 420,
+    jumpForce: -820,
+    gravity: 2100,
+    groundY: 780,
+    facing: 1,
+    pose: "run",
+    animTimer: 0,
+    invincibleTimer: 0,
+    onGround: true,
+  };
+
   const screens = {};
 
   function init() {
@@ -37,6 +62,7 @@
     fullscreenBtn = document.getElementById("fullscreenBtn");
     setupFullscreen();
     setupScreenManager();
+    setupInput();
     handleResize();
     window.addEventListener("resize", handleResize);
 
@@ -167,7 +193,47 @@
     if (hudLevelLabel) {
       hudLevelLabel.textContent = `Level ${levelNumber}`;
     }
+    respawnPlayer();
     showScreen("playing");
+  }
+
+  function respawnPlayer() {
+    player.x = 420;
+    player.y = player.groundY;
+    player.vx = 0;
+    player.vy = 0;
+    player.facing = 1;
+    player.pose = "run";
+    player.onGround = true;
+    player.invincibleTimer = 2.0;
+  }
+
+  function setupInput() {
+    window.addEventListener("keydown", (event) => {
+      if (event.code === "ArrowLeft" || event.code === "KeyA") {
+        keys.left = true;
+      } else if (event.code === "ArrowRight" || event.code === "KeyD") {
+        keys.right = true;
+      } else if (event.code === "Space" || event.code === "ArrowUp" || event.code === "KeyW") {
+        keys.jump = true;
+      } else if (event.code === "KeyC") {
+        keys.climb = true;
+      } else if (event.code === "KeyR" && state.currentScreen === "playing") {
+        respawnPlayer();
+      }
+    });
+
+    window.addEventListener("keyup", (event) => {
+      if (event.code === "ArrowLeft" || event.code === "KeyA") {
+        keys.left = false;
+      } else if (event.code === "ArrowRight" || event.code === "KeyD") {
+        keys.right = false;
+      } else if (event.code === "Space" || event.code === "ArrowUp" || event.code === "KeyW") {
+        keys.jump = false;
+      } else if (event.code === "KeyC") {
+        keys.climb = false;
+      }
+    });
   }
 
   function handleResize() {
@@ -248,6 +314,66 @@
 
   function update(dt) {
     elapsedSeconds += dt;
+
+    if (state.currentScreen !== "playing") {
+      return;
+    }
+
+    updatePlayer(dt);
+  }
+
+  function updatePlayer(dt) {
+    player.animTimer += dt;
+
+    if (player.invincibleTimer > 0) {
+      player.invincibleTimer = Math.max(0, player.invincibleTimer - dt);
+    }
+
+    if (keys.climb) {
+      player.pose = "climb";
+      player.vx = 0;
+      player.vy = -180;
+      player.y = Math.max(220, player.y + player.vy * dt);
+      player.onGround = false;
+      return;
+    }
+
+    if (keys.left && !keys.right) {
+      player.vx = -player.speed;
+      player.facing = -1;
+    } else if (keys.right && !keys.left) {
+      player.vx = player.speed;
+      player.facing = 1;
+    } else {
+      player.vx = 0;
+    }
+
+    if (keys.jump && player.onGround) {
+      player.vy = player.jumpForce;
+      player.onGround = false;
+    }
+
+    player.vy += player.gravity * dt;
+    player.x += player.vx * dt;
+    player.y += player.vy * dt;
+
+    if (player.x < 60) {
+      player.x = 60;
+    } else if (player.x > CANVAS_WIDTH - 60) {
+      player.x = CANVAS_WIDTH - 60;
+    }
+
+    if (player.y >= player.groundY) {
+      player.y = player.groundY;
+      player.vy = 0;
+      player.onGround = true;
+    }
+
+    if (!player.onGround) {
+      player.pose = player.vy < 0 ? "jump" : "fall";
+    } else {
+      player.pose = "run";
+    }
   }
 
   function render(context) {
@@ -263,24 +389,126 @@
     context.fillRect(0, 780, CANVAS_WIDTH, 300);
 
     if (state.currentScreen === "playing") {
-      context.fillStyle = "#f8fafc";
-      context.font = "bold 56px system-ui, -apple-system, sans-serif";
-      context.textAlign = "center";
-      context.textBaseline = "middle";
-      context.fillText(
-        `LEVEL ${state.currentLevel}`,
-        CANVAS_WIDTH / 2,
-        CANVAS_HEIGHT / 2 - 20
-      );
+      drawPlayer(context, player);
 
       context.fillStyle = "#94a3b8";
-      context.font = "28px system-ui, -apple-system, sans-serif";
+      context.font = "24px system-ui, -apple-system, sans-serif";
+      context.textAlign = "left";
+      context.textBaseline = "top";
       context.fillText(
-        `Stage Active • ${elapsedSeconds.toFixed(1)}s`,
-        CANVAS_WIDTH / 2,
-        CANVAS_HEIGHT / 2 + 40
+        `Pose: ${player.pose.toUpperCase()}  |  Move: A/D or Arrows  |  Jump: Space/W  |  Climb: C  |  Respawn Flicker: R`,
+        32,
+        1020
       );
     }
+  }
+
+  function drawPlayer(context, p) {
+    // Flicker effect during temporary invincibility
+    if (p.invincibleTimer > 0 && Math.floor(p.invincibleTimer * 18) % 2 === 0) {
+      return;
+    }
+
+    const cycle = p.animTimer * 11;
+    let legSwing = 0;
+    let armSwing = 0;
+    let bodyBob = 0;
+
+    if (p.pose === "run") {
+      const speedFactor = p.vx !== 0 ? 1 : 0.45;
+      legSwing = Math.sin(cycle) * 0.75 * speedFactor;
+      armSwing = -Math.sin(cycle) * 0.7 * speedFactor;
+      bodyBob = Math.abs(Math.cos(cycle)) * 4 * speedFactor;
+    } else if (p.pose === "jump") {
+      legSwing = 0.55;
+      armSwing = -0.9;
+    } else if (p.pose === "fall") {
+      legSwing = -0.4;
+      armSwing = -1.25;
+    } else if (p.pose === "climb") {
+      legSwing = Math.sin(cycle * 0.9) * 0.6;
+      armSwing = Math.cos(cycle * 0.9) * 0.85 - 0.6;
+    }
+
+    context.save();
+    context.translate(p.x, p.y - bodyBob);
+    context.scale(p.facing, 1);
+
+    // Shadow on ground
+    context.fillStyle = "rgba(0, 0, 0, 0.35)";
+    context.beginPath();
+    context.ellipse(0, p.groundY - p.y + bodyBob, 26, 7, 0, 0, Math.PI * 2);
+    context.fill();
+
+    // Back arm
+    drawLimb(context, -2, -56, armSwing * -1, 26, 9, "#f59e0b");
+    // Back leg
+    drawLimb(context, -4, -28, legSwing * -1, 28, 11, "#1d4ed8");
+
+    // Torso (vibrant jacket)
+    context.fillStyle = "#ef4444";
+    roundRect(context, -16, -64, 32, 38, 8);
+    context.fill();
+
+    // Backpack
+    context.fillStyle = "#0284c7";
+    roundRect(context, -24, -60, 10, 28, 4);
+    context.fill();
+
+    // Front leg
+    drawLimb(context, 4, -28, legSwing, 28, 11, "#2563eb");
+
+    // Head
+    context.fillStyle = "#fde68a";
+    context.beginPath();
+    context.arc(2, -78, 16, 0, Math.PI * 2);
+    context.fill();
+
+    // Headband + trailing tail
+    context.fillStyle = "#38bdf8";
+    roundRect(context, -14, -87, 32, 7, 3);
+    context.fill();
+    context.beginPath();
+    context.moveTo(-14, -84);
+    context.lineTo(-28, -80 + Math.sin(cycle) * 3);
+    context.lineTo(-24, -74 + Math.sin(cycle) * 3);
+    context.closePath();
+    context.fill();
+
+    // Eye
+    context.fillStyle = "#0f172a";
+    context.beginPath();
+    context.arc(9, -78, 3, 0, Math.PI * 2);
+    context.fill();
+
+    // Front arm
+    drawLimb(context, 2, -56, armSwing, 26, 9, "#fbbf24");
+
+    context.restore();
+  }
+
+  function drawLimb(context, originX, originY, angle, length, thickness, color) {
+    context.save();
+    context.translate(originX, originY);
+    context.rotate(angle);
+    context.fillStyle = color;
+    roundRect(context, -thickness / 2, 0, thickness, length, thickness / 2);
+    context.fill();
+    context.restore();
+  }
+
+  function roundRect(context, x, y, w, h, r) {
+    context.beginPath();
+    context.moveTo(x + r, y);
+    context.lineTo(x + w - r, y);
+    context.quadraticCurveTo(x + w, y, x + w, y + r);
+    context.lineTo(x + w, y + h - r);
+    context.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    context.lineTo(x + r, y + h);
+    context.quadraticCurveTo(x, y + h, x, y + h - r);
+    context.lineTo(x, y + r);
+    context.quadraticCurveTo(x, y, x + r, y);
+    context.closePath();
   }
 
   if (document.readyState === "loading") {
