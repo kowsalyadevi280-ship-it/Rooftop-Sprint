@@ -10,6 +10,16 @@
 <body>
   <main class="game-container">
     <canvas id="gameCanvas" width="1920" height="1080"></canvas>
+    <button id="fullscreenBtn" class="fullscreen-btn" type="button" aria-label="Toggle Fullscreen">
+      Fullscreen
+    </button>
+    <div id="rotateOverlay" class="rotate-overlay" role="status" aria-live="polite">
+      <div class="rotate-card">
+        <div class="rotate-icon" aria-hidden="true">&#x21BB;</div>
+        <p class="rotate-title">Rotate Your Device</p>
+        <p class="rotate-subtitle">Please switch to landscape mode to play ROOFTOP SPRINT.</p>
+      </div>
+    </div>
   </main>
 </body>
 </html>
