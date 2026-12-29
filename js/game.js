@@ -69,10 +69,12 @@
   };
 
   let levelWidth = 6000;
+  let levelTimer = 0;
   let platforms = [];
   let ladders = [];
   let springboards = [];
   let elevators = [];
+  let movingBridges = [];
   let audioCtx = null;
 
   function playSpringSound() {
@@ -124,6 +126,7 @@
     const generatedLadders = [];
     const generatedSprings = [];
     const generatedElevators = [];
+    const generatedBridges = [];
     const buildingPalette = ["#1e293b", "#172554", "#1e1b4b", "#27272a", "#0f172a"];
 
     // Safe starting rooftop
@@ -201,6 +204,64 @@
         cursorX += 116;
       }
 
+      // Place a moving platform, rope bridge, or bobbing bridge across wide gaps
+      if (i % 4 === 1) {
+        const span = 220;
+        const bridgeX = cursorX + width;
+        const bridgeY = currentY + 10;
+        const mod = i % 3;
+        if (mod === 0) {
+          // Horizontal moving platform
+          generatedBridges.push({
+            type: "horizontal",
+            baseX: bridgeX + 40,
+            baseY: bridgeY,
+            x: bridgeX + 40,
+            y: bridgeY,
+            w: 110,
+            h: 20,
+            range: 65,
+            freq: 2.0,
+            phase: i * 0.7,
+            dx: 0,
+            dy: 0,
+          });
+        } else if (mod === 1) {
+          // Rope bridge
+          generatedBridges.push({
+            type: "rope",
+            baseX: bridgeX + 10,
+            baseY: bridgeY,
+            x: bridgeX + 10,
+            y: bridgeY,
+            w: span - 20,
+            h: 16,
+            range: 6,
+            freq: 3.0,
+            phase: i * 0.5,
+            dx: 0,
+            dy: 0,
+          });
+        } else {
+          // Bobbing bridge
+          generatedBridges.push({
+            type: "bobbing",
+            baseX: bridgeX + 30,
+            baseY: bridgeY,
+            x: bridgeX + 30,
+            y: bridgeY,
+            w: span - 60,
+            h: 20,
+            range: 38,
+            freq: 2.4,
+            phase: i * 0.9,
+            dx: 0,
+            dy: 0,
+          });
+        }
+        cursorX += span;
+      }
+
       cursorX += width;
     }
 
@@ -208,6 +269,7 @@
     ladders = generatedLadders;
     springboards = generatedSprings;
     elevators = generatedElevators;
+    movingBridges = generatedBridges;
     levelWidth = cursorX + 320;
   }
 
@@ -358,6 +420,7 @@
     if (hudLevelLabel) {
       hudLevelLabel.textContent = `Level ${levelNumber}`;
     }
+    levelTimer = 0;
     generateLevel(levelNumber);
     respawnPlayer();
     camera.x = 0;
@@ -569,10 +632,32 @@
       return;
     }
 
+    levelTimer += dt;
     updateElevators(dt);
+    updateMovingBridges();
     updateSpringboards(dt);
     updatePlayer(dt);
     updateCamera(dt);
+  }
+
+  function updateMovingBridges() {
+    for (let i = 0; i < movingBridges.length; i += 1) {
+      const b = movingBridges[i];
+      const prevX = b.x;
+      const prevY = b.y;
+      const offset = Math.sin(levelTimer * b.freq + b.phase) * b.range;
+
+      if (b.type === "horizontal") {
+        b.x = b.baseX + offset;
+        b.y = b.baseY;
+      } else {
+        b.x = b.baseX;
+        b.y = b.baseY + offset;
+      }
+
+      b.dx = b.x - prevX;
+      b.dy = b.y - prevY;
+    }
   }
 
   function updateElevators(dt) {
@@ -786,6 +871,20 @@
           }
         }
       }
+
+      // Resolve Y against moving platforms and bridges and carry player
+      for (let i = 0; i < movingBridges.length; i += 1) {
+        const b = movingBridges[i];
+        if (aabbOverlap(player, b) && stepDy >= 0 && player.y - stepDy <= b.y + 14) {
+          player.y = b.y;
+          player.vy = 0;
+          player.onGround = true;
+          if (s === steps - 1) {
+            player.x += b.dx;
+            player.y += b.dy;
+          }
+        }
+      }
     }
 
     // Check springboard launch
@@ -867,6 +966,7 @@
       context.translate(-Math.round(camera.x), -Math.round(camera.y));
 
       drawPlatforms(context);
+      drawMovingBridges(context);
       drawLadders(context);
       drawSpringboards(context);
       drawElevators(context);
@@ -1000,6 +1100,45 @@
       context.fillRect(el.x, el.y, el.w, el.h);
       context.fillStyle = "#bae6fd";
       context.fillRect(el.x, el.y, el.w, 5);
+    }
+  }
+
+  function drawMovingBridges(context) {
+    const viewLeft = camera.x - 260;
+    const viewRight = camera.x + CANVAS_WIDTH + 260;
+
+    for (let i = 0; i < movingBridges.length; i += 1) {
+      const b = movingBridges[i];
+      if (b.x + b.w < viewLeft || b.x > viewRight) {
+        continue;
+      }
+
+      if (b.type === "rope") {
+        // Rope cables
+        context.strokeStyle = "#b45309";
+        context.lineWidth = 3;
+        context.beginPath();
+        context.moveTo(b.x, b.y + 4);
+        context.lineTo(b.x + b.w, b.y + 4);
+        context.stroke();
+
+        // Wooden planks
+        context.fillStyle = "#d97706";
+        for (let px = b.x + 4; px < b.x + b.w - 12; px += 22) {
+          context.fillRect(px, b.y, 16, 10);
+        }
+      } else if (b.type === "horizontal") {
+        context.fillStyle = "#10b981";
+        context.fillRect(b.x, b.y, b.w, b.h);
+        context.fillStyle = "#a7f3d0";
+        context.fillRect(b.x, b.y, b.w, 5);
+      } else {
+        // Bobbing bridge
+        context.fillStyle = "#8b5cf6";
+        context.fillRect(b.x, b.y, b.w, b.h);
+        context.fillStyle = "#ddd6fe";
+        context.fillRect(b.x, b.y, b.w, 5);
+      }
     }
   }
 
