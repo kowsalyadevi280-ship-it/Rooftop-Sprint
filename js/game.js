@@ -58,7 +58,7 @@
     onGround: true,
     isClimbing: false,
     activeLadder: null,
-    lives: 3,
+    lives: 5,
     score: 0,
     coins: 0,
     timeRemaining: 60,
@@ -391,6 +391,7 @@
     screens.instructions = document.getElementById("screen-instructions");
     screens.levels = document.getElementById("screen-levels");
     screens.playing = document.getElementById("screen-playing");
+    screens.gameover = document.getElementById("screen-gameover");
 
     const btnPlay = document.getElementById("btnPlay");
     const btnLevels = document.getElementById("btnLevels");
@@ -404,6 +405,8 @@
     const btnPause = document.getElementById("btnPause");
     const btnHudRestart = document.getElementById("btnHudRestart");
     const btnHudSound = document.getElementById("btnHudSound");
+    const btnRetry = document.getElementById("btnRetry");
+    const btnGameOverMenu = document.getElementById("btnGameOverMenu");
     const levelGrid = document.getElementById("levelGrid");
 
     if (btnPlay) {
@@ -440,6 +443,18 @@
     if (btnHudRestart) {
       btnHudRestart.addEventListener("click", () => {
         startLevel(state.currentLevel);
+      });
+    }
+
+    if (btnRetry) {
+      btnRetry.addEventListener("click", () => {
+        startLevel(state.currentLevel);
+      });
+    }
+
+    if (btnGameOverMenu) {
+      btnGameOverMenu.addEventListener("click", () => {
+        showScreen("menu");
       });
     }
 
@@ -548,7 +563,7 @@
     if (hudLevelLabel) {
       hudLevelLabel.textContent = `Level ${levelNumber}`;
     }
-    player.lives = 3;
+    player.lives = 5;
     player.score = 0;
     player.coins = 0;
     player.timeRemaining = 60 + levelNumber * 5;
@@ -604,6 +619,14 @@
     }
   }
 
+  function triggerGameOver(reason) {
+    const reasonEl = document.getElementById("gameOverReason");
+    if (reasonEl) {
+      reasonEl.textContent = reason;
+    }
+    showScreen("gameover");
+  }
+
   function hurtPlayer(fallIntoWater) {
     if (player.invincibleTimer > 0 && !fallIntoWater) {
       return;
@@ -613,16 +636,11 @@
     updateLivesHud();
 
     if (player.lives <= 0) {
-      startLevel(state.currentLevel);
+      triggerGameOver("Out of lives!");
       return;
     }
 
-    if (fallIntoWater) {
-      respawnPlayer(false);
-    } else {
-      player.vy = -480;
-      player.invincibleTimer = 1.6;
-    }
+    respawnPlayer(false);
   }
 
   function respawnPlayer(fullReset) {
@@ -836,6 +854,10 @@
     levelTimer += dt;
     player.timeRemaining = Math.max(0, player.timeRemaining - dt);
     updateTimeHud();
+    if (player.timeRemaining <= 0) {
+      triggerGameOver("Time's up!");
+      return;
+    }
     updateElevators(dt);
     updateMovingBridges();
     updateSpringboards(dt);
