@@ -57,6 +57,9 @@
     onGround: true,
     isClimbing: false,
     activeLadder: null,
+    lives: 3,
+    safeX: 240,
+    safeY: 780,
   };
 
   const STREET_Y = 1140;
@@ -75,6 +78,9 @@
   let springboards = [];
   let elevators = [];
   let movingBridges = [];
+  let spikes = [];
+  let crates = [];
+  let windZones = [];
   let audioCtx = null;
 
   function playSpringSound() {
@@ -127,6 +133,9 @@
     const generatedSprings = [];
     const generatedElevators = [];
     const generatedBridges = [];
+    const generatedSpikes = [];
+    const generatedCrates = [];
+    const generatedWind = [];
     const buildingPalette = ["#1e293b", "#172554", "#1e1b4b", "#27272a", "#0f172a"];
 
     // Safe starting rooftop
@@ -182,6 +191,36 @@
           w: 56,
           h: 18,
           squashTimer: 0,
+        });
+      }
+
+      // Place spikes or solid crates fairly in the middle of wider rooftops
+      if (width >= 340 && i % 2 === 0) {
+        if (i % 4 === 0) {
+          generatedSpikes.push({
+            x: cursorX + Math.floor(width * 0.35),
+            y: currentY - 22,
+            w: 64,
+            h: 22,
+          });
+        } else {
+          generatedCrates.push({
+            x: cursorX + Math.floor(width * 0.4),
+            y: currentY - 52,
+            w: 52,
+            h: 52,
+          });
+        }
+      }
+
+      // Place a wind zone over some gaps
+      if (i % 3 === 2) {
+        generatedWind.push({
+          x: cursorX - gap - 20,
+          y: currentY - 220,
+          w: gap + 40,
+          h: 240,
+          forceX: i % 2 === 0 ? 480 : -420,
         });
       }
 
@@ -270,6 +309,9 @@
     springboards = generatedSprings;
     elevators = generatedElevators;
     movingBridges = generatedBridges;
+    spikes = generatedSpikes;
+    crates = generatedCrates;
+    windZones = generatedWind;
     levelWidth = cursorX + 320;
   }
 
@@ -420,17 +462,51 @@
     if (hudLevelLabel) {
       hudLevelLabel.textContent = `Level ${levelNumber}`;
     }
+    player.lives = 3;
+    updateLivesHud();
     levelTimer = 0;
     generateLevel(levelNumber);
-    respawnPlayer();
+    respawnPlayer(true);
     camera.x = 0;
     camera.y = Math.min(STREET_Y - CANVAS_HEIGHT, Math.max(0, player.y - CANVAS_HEIGHT * 0.65));
     showScreen("playing");
   }
 
-  function respawnPlayer() {
-    player.x = 240;
-    player.y = 780;
+  function updateLivesHud() {
+    const hudLivesLabel = document.getElementById("hudLivesLabel");
+    if (hudLivesLabel) {
+      hudLivesLabel.textContent = `Lives: ${player.lives}`;
+    }
+  }
+
+  function hurtPlayer(fallIntoWater) {
+    if (player.invincibleTimer > 0 && !fallIntoWater) {
+      return;
+    }
+
+    player.lives -= 1;
+    updateLivesHud();
+
+    if (player.lives <= 0) {
+      startLevel(state.currentLevel);
+      return;
+    }
+
+    if (fallIntoWater) {
+      respawnPlayer(false);
+    } else {
+      player.vy = -480;
+      player.invincibleTimer = 1.6;
+    }
+  }
+
+  function respawnPlayer(fullReset) {
+    if (fullReset) {
+      player.safeX = 240;
+      player.safeY = 780;
+    }
+    player.x = player.safeX;
+    player.y = player.safeY;
     player.vx = 0;
     player.vy = 0;
     player.facing = 1;
@@ -808,6 +884,17 @@
       keys.jumpReleased = false;
     }
 
+    // Wind zones push the player while in the air
+    if (!player.onGround) {
+      for (let i = 0; i < windZones.length; i += 1) {
+        const w = windZones[i];
+        if (aabbOverlap(player, w)) {
+          player.vx += w.forceX * dt;
+          break;
+        }
+      }
+    }
+
     player.vy = Math.min(player.maxFallSpeed, player.vy + player.gravity * dt);
 
     // Sub-stepped separate X and Y AABB resolution to prevent tunnelling through thin bridges
@@ -843,6 +930,18 @@
         }
       }
 
+      for (let i = 0; i < crates.length; i += 1) {
+        const c = crates[i];
+        if (aabbOverlap(player, c)) {
+          if (stepDx > 0) {
+            player.x = c.x - player.width / 2;
+          } else if (stepDx < 0) {
+            player.x = c.x + c.w + player.width / 2;
+          }
+          player.vx = 0;
+        }
+      }
+
       // 2. Move & resolve Y
       player.y += stepDy;
       for (let i = 0; i < platforms.length; i += 1) {
@@ -852,8 +951,24 @@
             player.y = plat.y;
             player.vy = 0;
             player.onGround = true;
+            player.safeX = Math.max(plat.x + 40, Math.min(plat.x + plat.w - 40, player.x));
+            player.safeY = plat.y;
           } else if (stepDy < 0) {
             player.y = plat.y + plat.h + player.height;
+            player.vy = 0;
+          }
+        }
+      }
+
+      for (let i = 0; i < crates.length; i += 1) {
+        const c = crates[i];
+        if (aabbOverlap(player, c)) {
+          if (stepDy > 0) {
+            player.y = c.y;
+            player.vy = 0;
+            player.onGround = true;
+          } else if (stepDy < 0) {
+            player.y = c.y + c.h + player.height;
             player.vy = 0;
           }
         }
@@ -900,9 +1015,17 @@
       }
     }
 
-    // Respawn if fallen below the street
-    if (player.y - player.height > STREET_Y + 80) {
-      respawnPlayer();
+    // Check spike contact
+    for (let i = 0; i < spikes.length; i += 1) {
+      if (aabbOverlap(player, spikes[i])) {
+        hurtPlayer(false);
+        break;
+      }
+    }
+
+    // Water street gap hazard
+    if (player.y > STREET_Y - 10) {
+      hurtPlayer(true);
       return;
     }
 
@@ -970,11 +1093,16 @@
       drawLadders(context);
       drawSpringboards(context);
       drawElevators(context);
+      drawCrates(context);
+      drawSpikes(context);
+      drawWindZones(context);
       drawPlayer(context, player);
 
-      // Street line
-      context.fillStyle = "#020617";
-      context.fillRect(0, STREET_Y, levelWidth, 240);
+      // Water street gaps
+      context.fillStyle = "#0284c7";
+      context.fillRect(0, STREET_Y - 16, levelWidth, 24);
+      context.fillStyle = "#0369a1";
+      context.fillRect(0, STREET_Y + 8, levelWidth, 240);
 
       context.restore();
 
@@ -1138,6 +1266,79 @@
         context.fillRect(b.x, b.y, b.w, b.h);
         context.fillStyle = "#ddd6fe";
         context.fillRect(b.x, b.y, b.w, 5);
+      }
+    }
+  }
+
+  function drawCrates(context) {
+    const viewLeft = camera.x - 80;
+    const viewRight = camera.x + CANVAS_WIDTH + 80;
+
+    for (let i = 0; i < crates.length; i += 1) {
+      const c = crates[i];
+      if (c.x + c.w < viewLeft || c.x > viewRight) {
+        continue;
+      }
+      context.fillStyle = "#b45309";
+      context.fillRect(c.x, c.y, c.w, c.h);
+      context.strokeStyle = "#fde68a";
+      context.lineWidth = 3;
+      context.strokeRect(c.x + 2, c.y + 2, c.w - 4, c.h - 4);
+      context.beginPath();
+      context.moveTo(c.x + 4, c.y + 4);
+      context.lineTo(c.x + c.w - 4, c.y + c.h - 4);
+      context.stroke();
+    }
+  }
+
+  function drawSpikes(context) {
+    const viewLeft = camera.x - 80;
+    const viewRight = camera.x + CANVAS_WIDTH + 80;
+
+    for (let i = 0; i < spikes.length; i += 1) {
+      const s = spikes[i];
+      if (s.x + s.w < viewLeft || s.x > viewRight) {
+        continue;
+      }
+      context.fillStyle = "#ef4444";
+      const count = 4;
+      const toothW = s.w / count;
+      for (let t = 0; t < count; t += 1) {
+        const sx = s.x + t * toothW;
+        context.beginPath();
+        context.moveTo(sx, s.y + s.h);
+        context.lineTo(sx + toothW / 2, s.y);
+        context.lineTo(sx + toothW, s.y + s.h);
+        context.closePath();
+        context.fill();
+      }
+    }
+  }
+
+  function drawWindZones(context) {
+    const viewLeft = camera.x - 300;
+    const viewRight = camera.x + CANVAS_WIDTH + 300;
+
+    for (let i = 0; i < windZones.length; i += 1) {
+      const w = windZones[i];
+      if (w.x + w.w < viewLeft || w.x > viewRight) {
+        continue;
+      }
+
+      context.fillStyle = "rgba(56, 189, 248, 0.08)";
+      context.fillRect(w.x, w.y, w.w, w.h);
+
+      context.strokeStyle = "rgba(186, 230, 253, 0.65)";
+      context.lineWidth = 3;
+      const dir = w.forceX >= 0 ? 1 : -1;
+      for (let s = 0; s < 5; s += 1) {
+        const progress = ((levelTimer * 1.4 + s * 0.2) % 1);
+        const startX = dir > 0 ? w.x + progress * (w.w - 40) : w.x + w.w - progress * (w.w - 40);
+        const sy = w.y + 30 + s * 42;
+        context.beginPath();
+        context.moveTo(startX, sy);
+        context.lineTo(startX + dir * 36, sy);
+        context.stroke();
       }
     }
   }
