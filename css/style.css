@@ -294,3 +294,76 @@ body {
   border-color: #38bdf8;
   transform: translateY(-2px);
 }
+
+/* On-screen Touch Controls */
+.touch-controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 20px;
+  display: none;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 0 24px;
+  pointer-events: none;
+}
+
+.touch-device .touch-controls {
+  display: flex;
+}
+
+@media (pointer: coarse) {
+  .touch-controls {
+    display: flex;
+  }
+}
+
+.touch-group {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  pointer-events: auto;
+}
+
+.touch-climb {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.touch-btn {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: 2px solid rgba(248, 250, 252, 0.35);
+  background-color: rgba(15, 23, 42, 0.65);
+  color: #f8fafc;
+  font-size: 22px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  touch-action: none;
+  backdrop-filter: blur(4px);
+}
+
+.touch-btn-sm {
+  width: 54px;
+  height: 54px;
+  font-size: 18px;
+}
+
+.touch-btn-jump {
+  width: 82px;
+  height: 82px;
+  font-size: 15px;
+  background-color: rgba(2, 132, 199, 0.72);
+  border-color: rgba(56, 189, 248, 0.7);
+}
+
+.touch-btn:active,
+.touch-btn.pressed {
+  transform: scale(0.93);
+  background-color: rgba(56, 189, 248, 0.55);
+}

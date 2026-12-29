@@ -59,6 +59,19 @@
         <span id="hudLevelLabel" class="hud-pill">Level 1</span>
         <button id="btnBackToMenu" class="btn btn-small" type="button">Menu</button>
       </div>
+      <div id="touchControls" class="touch-controls" aria-label="Touch Controls">
+        <div class="touch-group touch-move">
+          <button id="touchLeft" class="touch-btn" type="button" aria-label="Move Left">&#9664;</button>
+          <button id="touchRight" class="touch-btn" type="button" aria-label="Move Right">&#9654;</button>
+        </div>
+        <div class="touch-group touch-actions">
+          <div class="touch-climb">
+            <button id="touchUp" class="touch-btn touch-btn-sm" type="button" aria-label="Climb Up">&#9650;</button>
+            <button id="touchDown" class="touch-btn touch-btn-sm" type="button" aria-label="Climb Down">&#9660;</button>
+          </div>
+          <button id="touchJump" class="touch-btn touch-btn-jump" type="button" aria-label="Jump">JUMP</button>
+        </div>
+      </div>
     </section>
 
     <div id="rotateOverlay" class="rotate-overlay" role="status" aria-live="polite">

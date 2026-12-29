@@ -24,9 +24,16 @@
   const keys = {
     left: false,
     right: false,
+    up: false,
+    down: false,
     jump: false,
-    climb: false,
+    jumpPressed: false,
+    jumpReleased: false,
   };
+
+  const COYOTE_TIME = 0.12;
+  const JUMP_BUFFER_TIME = 0.12;
+  const JUMP_CUT_MULTIPLIER = 0.45;
 
   const player = {
     x: 420,
@@ -36,13 +43,15 @@
     vx: 0,
     vy: 0,
     speed: 420,
-    jumpForce: -820,
+    jumpForce: -860,
     gravity: 2100,
     groundY: 780,
     facing: 1,
     pose: "run",
     animTimer: 0,
     invincibleTimer: 0,
+    coyoteTimer: 0,
+    jumpBufferTimer: 0,
     onGround: true,
   };
 
@@ -209,15 +218,28 @@
   }
 
   function setupInput() {
+    if ("ontouchstart" in window || navigator.maxTouchPoints > 0) {
+      document.body.classList.add("touch-device");
+    }
+
     window.addEventListener("keydown", (event) => {
       if (event.code === "ArrowLeft" || event.code === "KeyA") {
         keys.left = true;
       } else if (event.code === "ArrowRight" || event.code === "KeyD") {
         keys.right = true;
-      } else if (event.code === "Space" || event.code === "ArrowUp" || event.code === "KeyW") {
+      } else if (event.code === "ArrowUp" || event.code === "KeyW") {
+        keys.up = true;
+        if (!keys.jump) {
+          keys.jumpPressed = true;
+        }
         keys.jump = true;
-      } else if (event.code === "KeyC") {
-        keys.climb = true;
+      } else if (event.code === "ArrowDown" || event.code === "KeyS") {
+        keys.down = true;
+      } else if (event.code === "Space") {
+        if (!keys.jump) {
+          keys.jumpPressed = true;
+        }
+        keys.jump = true;
       } else if (event.code === "KeyR" && state.currentScreen === "playing") {
         respawnPlayer();
       }
@@ -228,12 +250,79 @@
         keys.left = false;
       } else if (event.code === "ArrowRight" || event.code === "KeyD") {
         keys.right = false;
-      } else if (event.code === "Space" || event.code === "ArrowUp" || event.code === "KeyW") {
+      } else if (event.code === "ArrowUp" || event.code === "KeyW") {
+        keys.up = false;
+        if (keys.jump) {
+          keys.jumpReleased = true;
+        }
         keys.jump = false;
-      } else if (event.code === "KeyC") {
-        keys.climb = false;
+      } else if (event.code === "ArrowDown" || event.code === "KeyS") {
+        keys.down = false;
+      } else if (event.code === "Space") {
+        if (keys.jump) {
+          keys.jumpReleased = true;
+        }
+        keys.jump = false;
       }
     });
+
+    bindTouchButton("touchLeft", "left");
+    bindTouchButton("touchRight", "right");
+    bindTouchButton("touchUp", "up");
+    bindTouchButton("touchDown", "down");
+    bindTouchJump("touchJump");
+  }
+
+  function bindTouchButton(elementId, keyName) {
+    const btn = document.getElementById(elementId);
+    if (!btn) {
+      return;
+    }
+
+    const press = (event) => {
+      event.preventDefault();
+      keys[keyName] = true;
+      btn.classList.add("pressed");
+    };
+
+    const release = (event) => {
+      event.preventDefault();
+      keys[keyName] = false;
+      btn.classList.remove("pressed");
+    };
+
+    btn.addEventListener("touchstart", press, { passive: false });
+    btn.addEventListener("touchend", release, { passive: false });
+    btn.addEventListener("touchcancel", release, { passive: false });
+  }
+
+  function bindTouchJump(elementId) {
+    const btn = document.getElementById(elementId);
+    if (!btn) {
+      return;
+    }
+
+    const press = (event) => {
+      event.preventDefault();
+      if (!keys.jump) {
+        keys.jumpPressed = true;
+      }
+      keys.jump = true;
+      btn.classList.add("pressed");
+    };
+
+    const release = (event) => {
+      event.preventDefault();
+      if (keys.jump) {
+        keys.jumpReleased = true;
+      }
+      keys.jump = false;
+      btn.classList.remove("pressed");
+    };
+
+    btn.addEventListener("touchstart", press, { passive: false });
+    btn.addEventListener("touchend", release, { passive: false });
+    btn.addEventListener("touchcancel", release, { passive: false });
   }
 
   function handleResize() {
@@ -329,15 +418,21 @@
       player.invincibleTimer = Math.max(0, player.invincibleTimer - dt);
     }
 
-    if (keys.climb) {
-      player.pose = "climb";
-      player.vx = 0;
-      player.vy = -180;
-      player.y = Math.max(220, player.y + player.vy * dt);
-      player.onGround = false;
-      return;
+    // Jump buffer & coyote time timers
+    if (keys.jumpPressed) {
+      player.jumpBufferTimer = JUMP_BUFFER_TIME;
+      keys.jumpPressed = false;
+    } else if (player.jumpBufferTimer > 0) {
+      player.jumpBufferTimer = Math.max(0, player.jumpBufferTimer - dt);
     }
 
+    if (player.onGround) {
+      player.coyoteTimer = COYOTE_TIME;
+    } else if (player.coyoteTimer > 0) {
+      player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
+    }
+
+    // Horizontal movement
     if (keys.left && !keys.right) {
       player.vx = -player.speed;
       player.facing = -1;
@@ -348,9 +443,20 @@
       player.vx = 0;
     }
 
-    if (keys.jump && player.onGround) {
+    // Execute buffered jump if within coyote time
+    if (player.jumpBufferTimer > 0 && player.coyoteTimer > 0) {
       player.vy = player.jumpForce;
       player.onGround = false;
+      player.coyoteTimer = 0;
+      player.jumpBufferTimer = 0;
+    }
+
+    // Variable jump height: cut upward velocity when jump is released early
+    if (keys.jumpReleased) {
+      if (player.vy < 0) {
+        player.vy *= JUMP_CUT_MULTIPLIER;
+      }
+      keys.jumpReleased = false;
     }
 
     player.vy += player.gravity * dt;
@@ -371,6 +477,8 @@
 
     if (!player.onGround) {
       player.pose = player.vy < 0 ? "jump" : "fall";
+    } else if (keys.up || keys.down) {
+      player.pose = "climb";
     } else {
       player.pose = "run";
     }
