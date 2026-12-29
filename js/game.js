@@ -1391,6 +1391,10 @@
     context.fillStyle = skyGradient;
     context.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
+    if (state.currentScreen === "playing") {
+      drawThemeBackdrop(context, cfg);
+    }
+
     // Horizon rooftop silhouette
     context.fillStyle = "#090d16";
     context.fillRect(0, 780, CANVAS_WIDTH, 300);
@@ -1410,11 +1414,21 @@
       drawWindZones(context);
       drawPlayer(context, player);
 
-      // Water street gaps
-      context.fillStyle = "#0284c7";
-      context.fillRect(0, STREET_Y - 16, levelWidth, 24);
-      context.fillStyle = "#0369a1";
-      context.fillRect(0, STREET_Y + 8, levelWidth, 240);
+      // Water or street surface
+      const isNight = state.currentLevel >= 7;
+      if (state.currentLevel === 4 || state.currentLevel === 9) {
+        context.fillStyle = "#0284c7";
+        context.fillRect(0, STREET_Y - 16, levelWidth, 24);
+        context.fillStyle = "#0369a1";
+        context.fillRect(0, STREET_Y + 8, levelWidth, 240);
+      } else {
+        context.fillStyle = isNight ? "#090d16" : "#1e293b";
+        context.fillRect(0, STREET_Y - 16, levelWidth, 256);
+        context.fillStyle = "#facc15";
+        for (let dx = 40; dx < levelWidth; dx += 120) {
+          context.fillRect(dx, STREET_Y + 24, 60, 6);
+        }
+      }
 
       context.restore();
 
@@ -1462,11 +1476,79 @@
         }
       }
 
-      // Roof cap
+      // Roof cap (neon edge for night levels)
+      const isNight = state.currentLevel >= 7;
       context.fillStyle = plat.capColor || "#64748b";
       context.fillRect(plat.x - 6, plat.y, plat.w + 12, 14);
-      context.fillStyle = "#94a3b8";
+      context.fillStyle = isNight ? "#38bdf8" : "#94a3b8";
       context.fillRect(plat.x - 6, plat.y, plat.w + 12, 4);
+    }
+  }
+
+  function drawThemeBackdrop(context, cfg) {
+    const isNight = state.currentLevel >= 7;
+    const isSunset = state.currentLevel === 5 || state.currentLevel === 10;
+
+    // Stars for night levels
+    if (isNight) {
+      context.fillStyle = "rgba(248, 250, 252, 0.75)";
+      for (let i = 0; i < 45; i += 1) {
+        const sx = ((i * 193 + cfg.seed) % CANVAS_WIDTH);
+        const sy = ((i * 97 + cfg.seed) % 520);
+        const r = (i % 3 === 0) ? 2.2 : 1.3;
+        context.beginPath();
+        context.arc(sx, sy, r, 0, Math.PI * 2);
+        context.fill();
+      }
+    }
+
+    // Sun, sunset, or moon
+    context.save();
+    if (isNight) {
+      context.fillStyle = "#e2e8f0";
+      context.beginPath();
+      context.arc(1580, 180, 52, 0, Math.PI * 2);
+      context.fill();
+    } else if (isSunset) {
+      context.fillStyle = "rgba(251, 146, 60, 0.9)";
+      context.beginPath();
+      context.arc(1520, 420, 95, 0, Math.PI * 2);
+      context.fill();
+    } else {
+      context.fillStyle = "rgba(253, 224, 71, 0.9)";
+      context.beginPath();
+      context.arc(1560, 190, 64, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.restore();
+
+    // Drifting clouds
+    context.fillStyle = isNight ? "rgba(148, 163, 184, 0.12)" : "rgba(255, 255, 255, 0.22)";
+    for (let c = 0; c < 6; c += 1) {
+      const cx = ((c * 380 - camera.x * 0.1 + levelTimer * 18) % (CANVAS_WIDTH + 240)) - 120;
+      const cy = 120 + (c % 3) * 90;
+      context.beginPath();
+      context.ellipse(cx, cy, 90, 28, 0, 0, Math.PI * 2);
+      context.ellipse(cx + 45, cy - 12, 60, 24, 0, 0, Math.PI * 2);
+      context.fill();
+    }
+
+    // Parallax Skyline Layer 1 (Far)
+    drawSkylineLayer(context, 0.18, isNight ? "rgba(15, 23, 42, 0.55)" : "rgba(15, 23, 42, 0.25)", 260, 140);
+    // Parallax Skyline Layer 2 (Mid)
+    drawSkylineLayer(context, 0.38, isNight ? "rgba(9, 13, 22, 0.72)" : "rgba(15, 23, 42, 0.42)", 180, 110);
+  }
+
+  function drawSkylineLayer(context, factor, color, baseHeight, stepW) {
+    context.fillStyle = color;
+    const offset = (camera.x * factor) % stepW;
+    const count = Math.ceil(CANVAS_WIDTH / stepW) + 2;
+
+    for (let i = 0; i < count; i += 1) {
+      const bx = i * stepW - offset;
+      const idx = Math.floor((camera.x * factor) / stepW) + i;
+      const h = baseHeight + ((idx * 73) % 180);
+      context.fillRect(bx, CANVAS_HEIGHT - h - 120, stepW - 8, h + 120);
     }
   }
 
