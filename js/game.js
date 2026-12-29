@@ -55,6 +55,8 @@
     coyoteTimer: 0,
     jumpBufferTimer: 0,
     onGround: true,
+    isClimbing: false,
+    activeLadder: null,
   };
 
   const STREET_Y = 1140;
@@ -68,6 +70,7 @@
 
   let levelWidth = 6000;
   let platforms = [];
+  let ladders = [];
 
   function createSeededRng(seed) {
     let s = seed >>> 0;
@@ -82,6 +85,7 @@
   function generateLevel(levelNumber) {
     const rng = createSeededRng(levelNumber * 9973 + 1337);
     const generated = [];
+    const generatedLadders = [];
     const buildingPalette = ["#1e293b", "#172554", "#1e1b4b", "#27272a", "#0f172a"];
 
     // Safe starting rooftop
@@ -101,6 +105,7 @@
 
     const buildingCount = 14 + levelNumber * 2;
     for (let i = 0; i < buildingCount; i += 1) {
+      const prevY = currentY;
       const gap = 110 + Math.floor(rng() * (120 + levelNumber * 12));
       const width = 260 + Math.floor(rng() * 340);
       const heightDelta = Math.floor((rng() - 0.5) * 220);
@@ -116,10 +121,23 @@
         capColor: "#64748b",
         seed: Math.floor(rng() * 10000),
       });
+
+      // Place a ladder against tall walls
+      if (prevY - currentY > 50 || i % 3 === 1) {
+        const ladderH = Math.min(STREET_Y - currentY, 260);
+        generatedLadders.push({
+          x: cursorX - 24,
+          y: currentY,
+          w: 36,
+          h: ladderH,
+        });
+      }
+
       cursorX += width;
     }
 
     platforms = generated;
+    ladders = generatedLadders;
     levelWidth = cursorX + 320;
   }
 
@@ -285,6 +303,8 @@
     player.facing = 1;
     player.pose = "run";
     player.onGround = true;
+    player.isClimbing = false;
+    player.activeLadder = null;
     player.invincibleTimer = 2.0;
   }
 
@@ -521,6 +541,53 @@
       player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
     }
 
+    // Check ladder grab
+    const overlappingLadder = findOverlappingLadder(player);
+    if (!player.isClimbing && overlappingLadder && (keys.up || keys.down)) {
+      player.isClimbing = true;
+      player.activeLadder = overlappingLadder;
+      player.vx = 0;
+      player.vy = 0;
+      player.x = overlappingLadder.x + overlappingLadder.w / 2;
+      player.onGround = false;
+    }
+
+    // Climbing state (gravity off)
+    if (player.isClimbing && player.activeLadder) {
+      const climbSpeed = 280;
+      if (keys.jumpPressed) {
+        player.isClimbing = false;
+        player.activeLadder = null;
+        player.vy = player.jumpForce;
+        player.jumpBufferTimer = 0;
+      } else {
+        let climbDir = 0;
+        if (keys.up) {
+          climbDir -= 1;
+        }
+        if (keys.down) {
+          climbDir += 1;
+        }
+        player.y += climbDir * climbSpeed * dt;
+        player.pose = "climb";
+
+        // Lift onto roof when reaching the top
+        if (player.y <= player.activeLadder.y) {
+          player.y = player.activeLadder.y;
+          player.x = player.activeLadder.x + player.activeLadder.w + 16;
+          player.vy = 0;
+          player.onGround = true;
+          player.isClimbing = false;
+          player.activeLadder = null;
+        } else if (player.y > player.activeLadder.y + player.activeLadder.h) {
+          player.y = player.activeLadder.y + player.activeLadder.h;
+          player.isClimbing = false;
+          player.activeLadder = null;
+        }
+        return;
+      }
+    }
+
     // Horizontal acceleration & friction
     if (keys.left && !keys.right) {
       player.vx = Math.max(-player.maxSpeed, player.vx - player.accel * dt);
@@ -617,6 +684,26 @@
     }
   }
 
+  function findOverlappingLadder(p) {
+    const pLeft = p.x - p.width / 2;
+    const pRight = p.x + p.width / 2;
+    const pTop = p.y - p.height;
+    const pBottom = p.y;
+
+    for (let i = 0; i < ladders.length; i += 1) {
+      const l = ladders[i];
+      if (
+        pLeft < l.x + l.w &&
+        pRight > l.x &&
+        pTop < l.y + l.h &&
+        pBottom > l.y
+      ) {
+        return l;
+      }
+    }
+    return null;
+  }
+
   function aabbOverlap(p, rect) {
     const left = p.x - p.width / 2;
     const right = p.x + p.width / 2;
@@ -648,6 +735,7 @@
       context.translate(-Math.round(camera.x), -Math.round(camera.y));
 
       drawPlatforms(context);
+      drawLadders(context);
       drawPlayer(context, player);
 
       // Street line
@@ -705,6 +793,29 @@
       context.fillRect(plat.x - 6, plat.y, plat.w + 12, 14);
       context.fillStyle = "#94a3b8";
       context.fillRect(plat.x - 6, plat.y, plat.w + 12, 4);
+    }
+  }
+
+  function drawLadders(context) {
+    const viewLeft = camera.x - 60;
+    const viewRight = camera.x + CANVAS_WIDTH + 60;
+
+    for (let i = 0; i < ladders.length; i += 1) {
+      const l = ladders[i];
+      if (l.x + l.w < viewLeft || l.x > viewRight) {
+        continue;
+      }
+
+      // Rails
+      context.fillStyle = "#eab308";
+      context.fillRect(l.x, l.y, 6, l.h);
+      context.fillRect(l.x + l.w - 6, l.y, 6, l.h);
+
+      // Rungs
+      context.fillStyle = "#fde047";
+      for (let ry = l.y + 16; ry < l.y + l.h; ry += 24) {
+        context.fillRect(l.x + 4, ry, l.w - 8, 5);
+      }
     }
   }
 
