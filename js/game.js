@@ -71,6 +71,42 @@
   let levelWidth = 6000;
   let platforms = [];
   let ladders = [];
+  let springboards = [];
+  let elevators = [];
+  let audioCtx = null;
+
+  function playSpringSound() {
+    if (!state.soundEnabled) {
+      return;
+    }
+    try {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) {
+          audioCtx = new AudioContextClass();
+        }
+      }
+      if (!audioCtx) {
+        return;
+      }
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(220, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(660, audioCtx.currentTime + 0.16);
+      gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.18);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.18);
+    } catch (_err) {
+      // Ignore audio errors if blocked by browser policy
+    }
+  }
 
   function createSeededRng(seed) {
     let s = seed >>> 0;
@@ -86,6 +122,8 @@
     const rng = createSeededRng(levelNumber * 9973 + 1337);
     const generated = [];
     const generatedLadders = [];
+    const generatedSprings = [];
+    const generatedElevators = [];
     const buildingPalette = ["#1e293b", "#172554", "#1e1b4b", "#27272a", "#0f172a"];
 
     // Safe starting rooftop
@@ -133,11 +171,43 @@
         });
       }
 
+      // Place a springboard on some rooftops
+      if (i % 3 === 0 && width >= 300) {
+        generatedSprings.push({
+          x: cursorX + Math.floor(width * 0.55),
+          y: currentY - 18,
+          w: 56,
+          h: 18,
+          squashTimer: 0,
+        });
+      }
+
+      // Place a vertical elevator between roofs
+      if (i % 4 === 2) {
+        const lowY = Math.min(860, currentY + 140);
+        const highY = Math.max(420, currentY - 140);
+        generatedElevators.push({
+          x: cursorX + width + 18,
+          y: lowY,
+          w: 96,
+          h: 20,
+          minY: highY,
+          maxY: lowY,
+          speed: 140,
+          dir: -1,
+          pauseTimer: 0.6,
+          dy: 0,
+        });
+        cursorX += 116;
+      }
+
       cursorX += width;
     }
 
     platforms = generated;
     ladders = generatedLadders;
+    springboards = generatedSprings;
+    elevators = generatedElevators;
     levelWidth = cursorX + 320;
   }
 
@@ -499,8 +569,44 @@
       return;
     }
 
+    updateElevators(dt);
+    updateSpringboards(dt);
     updatePlayer(dt);
     updateCamera(dt);
+  }
+
+  function updateElevators(dt) {
+    for (let i = 0; i < elevators.length; i += 1) {
+      const el = elevators[i];
+      const prevY = el.y;
+
+      if (el.pauseTimer > 0) {
+        el.pauseTimer = Math.max(0, el.pauseTimer - dt);
+        el.dy = 0;
+        continue;
+      }
+
+      el.y += el.dir * el.speed * dt;
+      if (el.y <= el.minY) {
+        el.y = el.minY;
+        el.dir = 1;
+        el.pauseTimer = 0.6;
+      } else if (el.y >= el.maxY) {
+        el.y = el.maxY;
+        el.dir = -1;
+        el.pauseTimer = 0.6;
+      }
+      el.dy = el.y - prevY;
+    }
+  }
+
+  function updateSpringboards(dt) {
+    for (let i = 0; i < springboards.length; i += 1) {
+      const sp = springboards[i];
+      if (sp.squashTimer > 0) {
+        sp.squashTimer = Math.max(0, sp.squashTimer - dt);
+      }
+    }
   }
 
   function updateCamera(dt) {
@@ -667,6 +773,32 @@
           }
         }
       }
+
+      // Resolve Y against vertical elevators and carry player
+      for (let i = 0; i < elevators.length; i += 1) {
+        const el = elevators[i];
+        if (aabbOverlap(player, el) && stepDy >= 0 && player.y - stepDy <= el.y + 12) {
+          player.y = el.y;
+          player.vy = 0;
+          player.onGround = true;
+          if (s === steps - 1) {
+            player.y += el.dy;
+          }
+        }
+      }
+    }
+
+    // Check springboard launch
+    for (let i = 0; i < springboards.length; i += 1) {
+      const sp = springboards[i];
+      if (aabbOverlap(player, sp) && player.vy >= 0) {
+        player.y = sp.y;
+        player.vy = -1280;
+        player.onGround = false;
+        sp.squashTimer = 0.28;
+        playSpringSound();
+        break;
+      }
     }
 
     // Respawn if fallen below the street
@@ -736,6 +868,8 @@
 
       drawPlatforms(context);
       drawLadders(context);
+      drawSpringboards(context);
+      drawElevators(context);
       drawPlayer(context, player);
 
       // Street line
@@ -816,6 +950,56 @@
       for (let ry = l.y + 16; ry < l.y + l.h; ry += 24) {
         context.fillRect(l.x + 4, ry, l.w - 8, 5);
       }
+    }
+  }
+
+  function drawSpringboards(context) {
+    const viewLeft = camera.x - 80;
+    const viewRight = camera.x + CANVAS_WIDTH + 80;
+
+    for (let i = 0; i < springboards.length; i += 1) {
+      const sp = springboards[i];
+      if (sp.x + sp.w < viewLeft || sp.x > viewRight) {
+        continue;
+      }
+
+      const squash = sp.squashTimer > 0 ? Math.sin((sp.squashTimer / 0.28) * Math.PI) * 8 : 0;
+      const drawY = sp.y + squash;
+      const drawH = Math.max(6, sp.h - squash);
+
+      // Base
+      context.fillStyle = "#475569";
+      context.fillRect(sp.x + 6, sp.y + sp.h - 5, sp.w - 12, 5);
+
+      // Coils
+      context.fillStyle = "#cbd5e1";
+      context.fillRect(sp.x + 14, drawY + 6, sp.w - 28, Math.max(2, drawH - 10));
+
+      // Top pad
+      context.fillStyle = "#f97316";
+      context.fillRect(sp.x, drawY, sp.w, 8);
+    }
+  }
+
+  function drawElevators(context) {
+    const viewLeft = camera.x - 120;
+    const viewRight = camera.x + CANVAS_WIDTH + 120;
+
+    for (let i = 0; i < elevators.length; i += 1) {
+      const el = elevators[i];
+      if (el.x + el.w < viewLeft || el.x > viewRight) {
+        continue;
+      }
+
+      // Guide cable
+      context.fillStyle = "rgba(148, 163, 184, 0.35)";
+      context.fillRect(el.x + el.w / 2 - 2, el.minY - 20, 4, el.maxY - el.minY + 40);
+
+      // Platform
+      context.fillStyle = "#0ea5e9";
+      context.fillRect(el.x, el.y, el.w, el.h);
+      context.fillStyle = "#bae6fd";
+      context.fillRect(el.x, el.y, el.w, 5);
     }
   }
 
