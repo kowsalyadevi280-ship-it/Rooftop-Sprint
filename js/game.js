@@ -68,6 +68,129 @@
 
   const STREET_Y = 1140;
 
+  const LEVEL_DATA = [
+    {
+      name: "Sunny Rooftops",
+      seed: 1011,
+      timer: 65,
+      buildingCount: 14,
+      gapRange: [100, 170],
+      heightRange: [620, 840],
+      roofWidth: [320, 520],
+      weights: { ladder: 0.25, spring: 0.25, elevator: 0.1, bridge: 0.15 },
+      hazardChance: 0.2,
+      skyColors: ["#0284c7", "#38bdf8"],
+    },
+    {
+      name: "Ladder Challenge",
+      seed: 2029,
+      timer: 70,
+      buildingCount: 15,
+      gapRange: [110, 190],
+      heightRange: [480, 860],
+      roofWidth: [280, 460],
+      weights: { ladder: 0.75, spring: 0.2, elevator: 0.15, bridge: 0.2 },
+      hazardChance: 0.25,
+      skyColors: ["#0369a1", "#7dd3fc"],
+    },
+    {
+      name: "Spike Escape",
+      seed: 3047,
+      timer: 70,
+      buildingCount: 16,
+      gapRange: [120, 200],
+      heightRange: [560, 840],
+      roofWidth: [340, 520],
+      weights: { ladder: 0.3, spring: 0.35, elevator: 0.15, bridge: 0.2 },
+      hazardChance: 0.65,
+      skyColors: ["#1e3a8a", "#3b82f6"],
+    },
+    {
+      name: "Water Trouble",
+      seed: 4073,
+      timer: 75,
+      buildingCount: 17,
+      gapRange: [160, 260],
+      heightRange: [600, 860],
+      roofWidth: [260, 420],
+      weights: { ladder: 0.3, spring: 0.35, elevator: 0.2, bridge: 0.55 },
+      hazardChance: 0.45,
+      skyColors: ["#0f766e", "#2dd4bf"],
+    },
+    {
+      name: "Sunset Race",
+      seed: 5099,
+      timer: 75,
+      buildingCount: 18,
+      gapRange: [140, 230],
+      heightRange: [520, 840],
+      roofWidth: [280, 460],
+      weights: { ladder: 0.35, spring: 0.4, elevator: 0.25, bridge: 0.4 },
+      hazardChance: 0.5,
+      skyColors: ["#7c2d12", "#f97316"],
+    },
+    {
+      name: "Sky Elevator",
+      seed: 6131,
+      timer: 80,
+      buildingCount: 19,
+      gapRange: [130, 220],
+      heightRange: [440, 860],
+      roofWidth: [260, 440],
+      weights: { ladder: 0.35, spring: 0.3, elevator: 0.7, bridge: 0.3 },
+      hazardChance: 0.5,
+      skyColors: ["#312e81", "#6366f1"],
+    },
+    {
+      name: "Night Runner",
+      seed: 7177,
+      timer: 80,
+      buildingCount: 20,
+      gapRange: [150, 250],
+      heightRange: [500, 850],
+      roofWidth: [260, 430],
+      weights: { ladder: 0.4, spring: 0.4, elevator: 0.3, bridge: 0.45 },
+      hazardChance: 0.6,
+      skyColors: ["#090d16", "#1e293b"],
+    },
+    {
+      name: "Moving Rooftop Race",
+      seed: 8209,
+      timer: 85,
+      buildingCount: 21,
+      gapRange: [160, 260],
+      heightRange: [520, 840],
+      roofWidth: [250, 400],
+      weights: { ladder: 0.35, spring: 0.35, elevator: 0.35, bridge: 0.75 },
+      hazardChance: 0.6,
+      skyColors: ["#4c1d95", "#8b5cf6"],
+    },
+    {
+      name: "Wind Tunnel",
+      seed: 9241,
+      timer: 85,
+      buildingCount: 22,
+      gapRange: [160, 270],
+      heightRange: [480, 850],
+      roofWidth: [260, 420],
+      weights: { ladder: 0.4, spring: 0.45, elevator: 0.35, bridge: 0.5 },
+      hazardChance: 0.75,
+      skyColors: ["#164e63", "#06b6d4"],
+    },
+    {
+      name: "Rooftop Finale",
+      seed: 10301,
+      timer: 95,
+      buildingCount: 25,
+      gapRange: [170, 280],
+      heightRange: [440, 860],
+      roofWidth: [240, 400],
+      weights: { ladder: 0.5, spring: 0.5, elevator: 0.5, bridge: 0.65 },
+      hazardChance: 0.8,
+      skyColors: ["#450a0a", "#dc2626"],
+    },
+  ];
+
   const camera = {
     x: 0,
     y: 0,
@@ -132,7 +255,8 @@
   }
 
   function generateLevel(levelNumber) {
-    const rng = createSeededRng(levelNumber * 9973 + 1337);
+    const cfg = LEVEL_DATA[Math.max(0, Math.min(LEVEL_DATA.length - 1, levelNumber - 1))];
+    const rng = createSeededRng(cfg.seed);
     const generated = [];
     const generatedLadders = [];
     const generatedSprings = [];
@@ -159,13 +283,16 @@
     });
     cursorX += startW;
 
-    const buildingCount = 14 + levelNumber * 2;
-    for (let i = 0; i < buildingCount; i += 1) {
+    const [minGap, maxGap] = cfg.gapRange;
+    const [minH, maxH] = cfg.heightRange;
+    const [minW, maxW] = cfg.roofWidth;
+
+    for (let i = 0; i < cfg.buildingCount; i += 1) {
       const prevY = currentY;
-      const gap = 110 + Math.floor(rng() * (120 + levelNumber * 12));
-      const width = 260 + Math.floor(rng() * 340);
-      const heightDelta = Math.floor((rng() - 0.5) * 220);
-      currentY = Math.max(460, Math.min(860, currentY + heightDelta));
+      const gap = minGap + Math.floor(rng() * (maxGap - minGap));
+      const width = minW + Math.floor(rng() * (maxW - minW));
+      const heightDelta = Math.floor((rng() - 0.5) * 240);
+      currentY = Math.max(minH, Math.min(maxH, currentY + heightDelta));
 
       cursorX += gap;
       generated.push({
@@ -179,7 +306,7 @@
       });
 
       // Place a ladder against tall walls
-      if (prevY - currentY > 50 || i % 3 === 1) {
+      if (prevY - currentY > 50 || rng() < cfg.weights.ladder) {
         const ladderH = Math.min(STREET_Y - currentY, 260);
         generatedLadders.push({
           x: cursorX - 24,
@@ -190,7 +317,7 @@
       }
 
       // Place a springboard on some rooftops
-      if (i % 3 === 0 && width >= 300) {
+      if (rng() < cfg.weights.spring && width >= 280) {
         generatedSprings.push({
           x: cursorX + Math.floor(width * 0.55),
           y: currentY - 18,
@@ -201,8 +328,8 @@
       }
 
       // Place spikes or solid crates fairly in the middle of wider rooftops
-      if (width >= 340 && i % 2 === 0) {
-        if (i % 4 === 0) {
+      if (width >= 320 && rng() < cfg.hazardChance) {
+        if (rng() < 0.55) {
           generatedSpikes.push({
             x: cursorX + Math.floor(width * 0.35),
             y: currentY - 22,
@@ -220,13 +347,13 @@
       }
 
       // Place a wind zone over some gaps
-      if (i % 3 === 2) {
+      if (rng() < cfg.hazardChance * 0.65) {
         generatedWind.push({
           x: cursorX - gap - 20,
           y: currentY - 220,
           w: gap + 40,
           h: 240,
-          forceX: i % 2 === 0 ? 480 : -420,
+          forceX: rng() < 0.5 ? 480 : -420,
         });
       }
 
@@ -554,6 +681,7 @@
 
   function startLevel(levelNumber) {
     state.currentLevel = levelNumber;
+    const cfg = LEVEL_DATA[Math.max(0, Math.min(LEVEL_DATA.length - 1, levelNumber - 1))];
     state.paused = false;
     const btnPause = document.getElementById("btnPause");
     if (btnPause) {
@@ -561,12 +689,12 @@
     }
     const hudLevelLabel = document.getElementById("hudLevelLabel");
     if (hudLevelLabel) {
-      hudLevelLabel.textContent = `Level ${levelNumber}`;
+      hudLevelLabel.textContent = `${levelNumber}. ${cfg.name}`;
     }
     player.lives = 5;
     player.score = 0;
     player.coins = 0;
-    player.timeRemaining = 60 + levelNumber * 5;
+    player.timeRemaining = cfg.timer;
     updateLivesHud();
     updateScoreHud();
     updateTimeHud();
@@ -1255,10 +1383,11 @@
   }
 
   function render(context) {
+    const cfg = LEVEL_DATA[Math.max(0, Math.min(LEVEL_DATA.length - 1, state.currentLevel - 1))];
     // Sky gradient
     const skyGradient = context.createLinearGradient(0, 0, 0, CANVAS_HEIGHT);
-    skyGradient.addColorStop(0, "#0f172a");
-    skyGradient.addColorStop(1, "#1e293b");
+    skyGradient.addColorStop(0, state.currentScreen === "playing" ? cfg.skyColors[0] : "#0f172a");
+    skyGradient.addColorStop(1, state.currentScreen === "playing" ? cfg.skyColors[1] : "#1e293b");
     context.fillStyle = skyGradient;
     context.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
