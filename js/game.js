@@ -246,7 +246,7 @@
   let finishGate = null;
   let audioCtx = null;
 
-  function playSpringSound() {
+  function playTone(freqStart, freqEnd, duration, type = "sine", volume = 0.14) {
     if (!state.soundEnabled) {
       return;
     }
@@ -265,18 +265,38 @@
       }
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(220, audioCtx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(660, audioCtx.currentTime + 0.16);
-      gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.18);
+      osc.type = type;
+      osc.frequency.setValueAtTime(freqStart, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(freqEnd, audioCtx.currentTime + duration);
+      gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
       osc.connect(gain);
       gain.connect(audioCtx.destination);
       osc.start();
-      osc.stop(audioCtx.currentTime + 0.18);
+      osc.stop(audioCtx.currentTime + duration);
     } catch (_err) {
       // Ignore audio errors if blocked by browser policy
     }
+  }
+
+  function playSpringSound() {
+    playTone(220, 660, 0.18, "triangle", 0.18);
+  }
+
+  function playJumpSound() {
+    playTone(260, 480, 0.12, "sine", 0.12);
+  }
+
+  function playCoinSound() {
+    playTone(660, 990, 0.1, "sine", 0.12);
+  }
+
+  function playHurtSound() {
+    playTone(220, 90, 0.22, "sawtooth", 0.15);
+  }
+
+  function playWinSound() {
+    playTone(440, 880, 0.3, "triangle", 0.16);
   }
 
   function createSeededRng(seed) {
@@ -868,6 +888,7 @@
 
     player.lives -= 1;
     updateLivesHud();
+    playHurtSound();
 
     if (player.lives <= 0) {
       triggerGameOver("Out of lives!");
@@ -1099,6 +1120,7 @@
     checkCollectibles();
     updateDistanceHud();
     if (finishGate && player.x >= finishGate.x) {
+      playWinSound();
       triggerLevelComplete();
       return;
     }
@@ -1195,6 +1217,7 @@
       const hitDist = item.r + 28;
       if (dx * dx + dy * dy <= hitDist * hitDist) {
         item.collected = true;
+        playCoinSound();
         if (item.type === "coin") {
           player.coins += 1;
           player.score += 10;
@@ -1369,6 +1392,7 @@
       player.onGround = false;
       player.coyoteTimer = 0;
       player.jumpBufferTimer = 0;
+      playJumpSound();
     }
 
     // Variable jump height: cut upward velocity when jump is released early
