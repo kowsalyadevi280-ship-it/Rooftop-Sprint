@@ -564,6 +564,7 @@
     screens.playing = document.getElementById("screen-playing");
     screens.gameover = document.getElementById("screen-gameover");
     screens.levelcomplete = document.getElementById("screen-levelcomplete");
+    screens.victory = document.getElementById("screen-victory");
 
     const btnPlay = document.getElementById("btnPlay");
     const btnLevels = document.getElementById("btnLevels");
@@ -582,6 +583,8 @@
     const btnNextLevel = document.getElementById("btnNextLevel");
     const btnCompleteRetry = document.getElementById("btnCompleteRetry");
     const btnCompleteMenu = document.getElementById("btnCompleteMenu");
+    const btnPlayAgain = document.getElementById("btnPlayAgain");
+    const btnVictoryMenu = document.getElementById("btnVictoryMenu");
     const levelGrid = document.getElementById("levelGrid");
 
     if (btnPlay) {
@@ -651,6 +654,18 @@
 
     if (btnCompleteMenu) {
       btnCompleteMenu.addEventListener("click", () => {
+        showScreen("menu");
+      });
+    }
+
+    if (btnPlayAgain) {
+      btnPlayAgain.addEventListener("click", () => {
+        startLevel(1);
+      });
+    }
+
+    if (btnVictoryMenu) {
+      btnVictoryMenu.addEventListener("click", () => {
         showScreen("menu");
       });
     }
@@ -1131,7 +1146,38 @@
       btnNext.style.display = state.currentLevel < TOTAL_LEVELS ? "block" : "none";
     }
 
+    if (state.currentLevel === TOTAL_LEVELS) {
+      triggerVictoryScreen();
+      return;
+    }
+
     showScreen("levelcomplete");
+  }
+
+  function triggerVictoryScreen() {
+    let totalScore = 0;
+    let totalCoins = 0;
+    let totalTime = 0;
+
+    Object.keys(state.bestResults).forEach((lvl) => {
+      const res = state.bestResults[lvl];
+      if (res) {
+        totalScore += res.score || 0;
+        totalCoins += res.coins || 0;
+        totalTime += res.bestTime || 0;
+      }
+    });
+
+    const statsEl = document.getElementById("victoryStats");
+    if (statsEl) {
+      statsEl.innerHTML = `
+        <div><strong>Total Score:</strong> ${totalScore}</div>
+        <div><strong>Total Coins:</strong> ${totalCoins}</div>
+        <div><strong>Total Completion Time:</strong> ${totalTime}s</div>
+      `;
+    }
+
+    showScreen("victory");
   }
 
   function checkCollectibles() {

@@ -352,6 +352,24 @@ body {
   border-color: rgba(148, 163, 184, 0.2);
 }
 
+.victory-trophy {
+  font-size: 72px;
+  line-height: 1;
+  margin-bottom: 12px;
+  display: inline-block;
+  filter: drop-shadow(0 0 18px rgba(250, 204, 21, 0.75));
+  animation: trophyFloat 1.8s ease-in-out infinite;
+}
+
+@keyframes trophyFloat {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-10px) scale(1.08);
+  }
+}
+
 /* On-screen Touch Controls */
 .touch-controls {
   position: absolute;
