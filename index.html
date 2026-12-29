@@ -53,15 +53,28 @@
       </div>
     </section>
 
-    <!-- Playing Screen (HUD Placeholder) -->
+    <!-- Playing Screen (HUD) -->
     <section id="screen-playing" class="screen screen-hud" aria-label="Game Screen">
-      <div class="hud-bar">
-        <span id="hudLevelLabel" class="hud-pill">Level 1</span>
-        <span id="hudLivesLabel" class="hud-pill">Lives: 3</span>
-        <span id="hudScoreLabel" class="hud-pill">Score: 0</span>
-        <span id="hudCoinsLabel" class="hud-pill">Coins: 0</span>
-        <span id="hudTimeLabel" class="hud-pill">Time: 60s</span>
-        <button id="btnBackToMenu" class="btn btn-small" type="button">Menu</button>
+      <div class="hud-top">
+        <div class="hud-bar">
+          <span id="hudLevelLabel" class="hud-pill">Level 1</span>
+          <span id="hudScoreLabel" class="hud-pill">Score: 0</span>
+          <span id="hudCoinsLabel" class="hud-pill">Coins: 0</span>
+          <span id="hudTimeLabel" class="hud-pill">Time: 60s</span>
+          <span id="hudLivesLabel" class="hud-pill">Lives: 3</span>
+        </div>
+        <div class="hud-progress-wrap">
+          <span id="hudDistanceLabel" class="hud-distance">0m / 100m</span>
+          <div class="hud-progress-track">
+            <div id="hudProgressBar" class="hud-progress-fill"></div>
+          </div>
+        </div>
+        <div class="hud-actions">
+          <button id="btnPause" class="btn btn-small" type="button">Pause</button>
+          <button id="btnHudRestart" class="btn btn-small" type="button">Restart</button>
+          <button id="btnHudSound" class="btn btn-small" type="button">Sound: ON</button>
+          <button id="btnBackToMenu" class="btn btn-small" type="button">Menu</button>
+        </div>
       </div>
       <div id="touchControls" class="touch-controls" aria-label="Touch Controls">
         <div class="touch-group touch-move">

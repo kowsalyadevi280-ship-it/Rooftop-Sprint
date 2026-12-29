@@ -17,6 +17,7 @@
     currentScreen: "menu",
     currentLevel: 1,
     soundEnabled: true,
+    paused: false,
     restartConfirmPending: false,
     restartConfirmTimer: null,
   };
@@ -400,6 +401,9 @@
     const btnBackFromInstructions = document.getElementById("btnBackFromInstructions");
     const btnBackFromLevels = document.getElementById("btnBackFromLevels");
     const btnBackToMenu = document.getElementById("btnBackToMenu");
+    const btnPause = document.getElementById("btnPause");
+    const btnHudRestart = document.getElementById("btnHudRestart");
+    const btnHudSound = document.getElementById("btnHudSound");
     const levelGrid = document.getElementById("levelGrid");
 
     if (btnPlay) {
@@ -416,8 +420,26 @@
 
     if (btnSound) {
       btnSound.addEventListener("click", () => {
-        state.soundEnabled = !state.soundEnabled;
-        btnSound.textContent = `Sound: ${state.soundEnabled ? "ON" : "OFF"}`;
+        toggleSound();
+      });
+    }
+
+    if (btnHudSound) {
+      btnHudSound.addEventListener("click", () => {
+        toggleSound();
+      });
+    }
+
+    if (btnPause) {
+      btnPause.addEventListener("click", () => {
+        state.paused = !state.paused;
+        btnPause.textContent = state.paused ? "Resume" : "Pause";
+      });
+    }
+
+    if (btnHudRestart) {
+      btnHudRestart.addEventListener("click", () => {
+        startLevel(state.currentLevel);
       });
     }
 
@@ -502,8 +524,26 @@
     }
   }
 
+  function toggleSound() {
+    state.soundEnabled = !state.soundEnabled;
+    const label = `Sound: ${state.soundEnabled ? "ON" : "OFF"}`;
+    const btnSound = document.getElementById("btnSound");
+    const btnHudSound = document.getElementById("btnHudSound");
+    if (btnSound) {
+      btnSound.textContent = label;
+    }
+    if (btnHudSound) {
+      btnHudSound.textContent = label;
+    }
+  }
+
   function startLevel(levelNumber) {
     state.currentLevel = levelNumber;
+    state.paused = false;
+    const btnPause = document.getElementById("btnPause");
+    if (btnPause) {
+      btnPause.textContent = "Pause";
+    }
     const hudLevelLabel = document.getElementById("hudLevelLabel");
     if (hudLevelLabel) {
       hudLevelLabel.textContent = `Level ${levelNumber}`;
@@ -518,6 +558,7 @@
     levelTimer = 0;
     generateLevel(levelNumber);
     respawnPlayer(true);
+    updateDistanceHud();
     camera.x = 0;
     camera.y = Math.min(STREET_Y - CANVAS_HEIGHT, Math.max(0, player.y - CANVAS_HEIGHT * 0.65));
     showScreen("playing");
@@ -545,6 +586,21 @@
     const hudTimeLabel = document.getElementById("hudTimeLabel");
     if (hudTimeLabel) {
       hudTimeLabel.textContent = `Time: ${Math.max(0, Math.ceil(player.timeRemaining))}s`;
+    }
+  }
+
+  function updateDistanceHud() {
+    const totalMeters = Math.max(1, Math.round(levelWidth / 50));
+    const currentMeters = Math.min(totalMeters, Math.max(0, Math.round(player.x / 50)));
+    const pct = Math.min(100, Math.max(0, (player.x / levelWidth) * 100));
+
+    const hudDistanceLabel = document.getElementById("hudDistanceLabel");
+    const hudProgressBar = document.getElementById("hudProgressBar");
+    if (hudDistanceLabel) {
+      hudDistanceLabel.textContent = `${currentMeters}m / ${totalMeters}m`;
+    }
+    if (hudProgressBar) {
+      hudProgressBar.style.width = `${pct.toFixed(1)}%`;
     }
   }
 
@@ -773,7 +829,7 @@
   function update(dt) {
     elapsedSeconds += dt;
 
-    if (state.currentScreen !== "playing") {
+    if (state.currentScreen !== "playing" || state.paused) {
       return;
     }
 
@@ -785,6 +841,7 @@
     updateSpringboards(dt);
     updatePlayer(dt);
     checkCollectibles();
+    updateDistanceHud();
     updateCamera(dt);
   }
 
